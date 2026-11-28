@@ -22,5 +22,6 @@ Route::middleware('auth')->group(function () {
         Route::delete('/sales/{id}', [WebDashboardController::class, 'destroySaleWeb'])->name('admin.sales.destroy');
         Route::post('/users', [WebDashboardController::class, 'storeKasirWeb'])->name('admin.users.store');
         Route::patch('/users/{id}/toggle', [WebDashboardController::class, 'toggleKasirWeb'])->name('admin.users.toggle');
+        Route::patch('/credentials/{id}/revoke', [WebDashboardController::class, 'revokeCredentialWeb'])->name('admin.credentials.revoke');
     });
 });

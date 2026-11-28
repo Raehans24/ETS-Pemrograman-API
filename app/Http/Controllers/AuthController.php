@@ -5,14 +5,14 @@ namespace App\Http\Controllers;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\AuditLogger;
-use Firebase\JWT\JWT;
+use App\Services\CredentialService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 
 class AuthController extends Controller
 {
     /**
-     * Authenticate kasir/admin via HTTP Basic Auth and issue API Key (for guest) + JWT token.
+     * Authenticate kasir/admin via HTTP Basic Auth and issue stateful API Key + JWT token.
      */
     public function generateCredentials(Request $request)
     {
@@ -50,30 +50,7 @@ class AuthController extends Controller
             ], 403);
         }
 
-        $secretKey = (string) config('jwt.secret');
-        $ttl = (int) config('jwt.ttl', 3600);
-
-        // Generate API Key (Secure Random + HMAC-SHA256 Checksum) for guest access
-        $randomBytes = bin2hex(random_bytes(24));
-        $checksum = substr(hash_hmac('sha256', $randomBytes, $secretKey), 0, 8);
-        $apiKey = 'sk_live_' . $randomBytes . '_' . $checksum;
-
-        // Generate JWT Token bound to authenticated user & role
-        $issuedAt = time();
-        $payload = [
-            'iss' => 'supermarket-api',
-            'sub' => $user->id,
-            'iat' => $issuedAt,
-            'exp' => $issuedAt + $ttl,
-            'data' => [
-                'user_id' => $user->id,
-                'email' => $user->email,
-                'name' => $user->name,
-                'role' => $roleName,
-            ],
-        ];
-
-        $jwtToken = JWT::encode($payload, $secretKey, 'HS256');
+        $credentials = CredentialService::issueForUser($user);
 
         AuditLogger::log($request, 'generate_credentials', [
             'issued_for_email' => $user->email,
@@ -82,18 +59,14 @@ class AuthController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'message' => 'Kredensial berhasil digenerate',
+            'message' => 'Kredensial berhasil digenerate dan disimpan',
             'user' => [
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
                 'role' => $roleName,
             ],
-            'credentials' => [
-                'api_key' => $apiKey,
-                'jwt_token' => $jwtToken,
-                'expires_in' => $ttl,
-            ],
+            'credentials' => $credentials,
         ], 200);
     }
 }

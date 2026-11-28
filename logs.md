@@ -53,3 +53,30 @@ File ini mencatat seluruh perubahan yang dilakukan oleh AI pada repository **sup
 
 ### 7. Pengujian
 - **Created** `tests/Feature/SupermarketApiTest.php` — Feature test untuk pembatasan port `3111`, Basic Auth + logging, rate limit per API Key, RBAC (`guest`, `kasir`, `admin`), enkripsi kolom sensitif, dan akses web view.
+
+
+---
+
+## [2026-11-28] Tabel Stateful `api_credentials`, Endpoint Admin Logs/Credentials, & Rombak Web View
+
+### 1. Database & Model Stateful Credentials
+- **Created** `database/migrations/2026_11_28_000005_create_api_credentials_table.php` — Tabel `api_credentials` berelasi ke `users.id`, menyimpan `type` (`api_key`/`jwt`), `token_hash`, `token_preview`, `is_active`, `expires_at`, `rate_limit_max`, `rate_limit_hits`, `rate_limit_reset_at`, `last_used_at`, dan `revoked_at`.
+- **Created** `app/Models/ApiCredential.php` — Model `ApiCredential` beserta relasi `user()` dan helper `isExpired()` / `isValid()`.
+- **Modified** `app/Models/User.php` — Penambahan relasi `apiCredentials()`.
+- **Modified** `config/jwt.php` — Penambahan `api_key_ttl` (`86400` detik / 24 jam).
+
+### 2. Service, Middleware, & Endpoint Admin
+- **Created** `app/Services/CredentialService.php` — Service terpusat untuk menerbitkan dan menyimpan `api_key` dan `jwt` ke tabel `api_credentials`.
+- **Modified** `app/Http/Controllers/AuthController.php` — Menggunakan `CredentialService::issueForUser()`.
+- **Modified** `app/Http/Middleware/ApiKeyMiddleware.php` — Validasi status aktif & `expires_at` serta penghitungan *rate limit* atomik langsung dari tabel `api_credentials`.
+- **Modified** `app/Http/Middleware/JwtMiddleware.php` — Validasi `token_hash`, status aktif, `revoked_at`, dan `expires_at` pada tabel `api_credentials`.
+- **Modified** `app/Http/Controllers/AdminUserController.php` — Mengubah pagination `logs()` menjadi **10 data per halaman** dan menambahkan `credentials()` serta `revokeCredential()`.
+- **Modified** `routes/api.php` — Menambahkan `GET /api/admin/credentials` dan `PATCH /api/admin/credentials/{id}/revoke`, serta menghapus `throttle:api-key-get` karena rate limit sudah ditangani `ApiKeyMiddleware`.
+
+### 3. Komponen UI & Rombak Tampilan Web
+- **Created** `resources/views/components/ui/button.blade.php`, `card.blade.php`, `badge.blade.php`, `stat-card.blade.php`, `input.blade.php`, `alert.blade.php` — Komponen Blade reusable agar markup view lebih ringkas dan mudah dibaca.
+- **Modified** `app/Http/Controllers/WebDashboardController.php` & `routes/web.php` — Menggunakan `simplePaginate(10)` pada `supermarket_sales` dan cache 60 detik untuk statistik global agar loading cepat, serta menambahkan `revokeCredentialWeb()`.
+- **Modified** `resources/views/layouts/app.blade.php`, `portal.blade.php`, `auth/login.blade.php`, `kasir/dashboard.blade.php`, `admin/dashboard.blade.php` — Desain ulang interaktif dengan tab persisten, copy-to-clipboard + toast, modal edit transaksi, dan tampilan daftar kredensial aktif.
+
+### 4. Pengujian
+- **Modified** `tests/Feature/SupermarketApiTest.php` — Menambahkan pengujian penyimpanan `api_credentials`, expiry API Key/JWT, dan revoke kredensial oleh Admin.

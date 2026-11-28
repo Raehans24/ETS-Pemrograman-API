@@ -3,22 +3,24 @@
 namespace App\Http\Controllers;
 
 use App\Models\ActivityLog;
+use App\Models\ApiCredential;
 use App\Models\Role;
 use App\Models\SupermarketSale;
 use App\Models\User;
 use App\Services\AuditLogger;
-use Firebase\JWT\JWT;
+use App\Services\CredentialService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 
 class WebDashboardController extends Controller
 {
-    public function portal(Request $request)
+    public function portal()
     {
         $sales = SupermarketSale::select(['id', 'stock_code', 'description', 'quantity', 'invoice_date', 'price', 'country'])
             ->orderByDesc('id')
-            ->paginate(10);
+            ->simplePaginate(10);
 
         return view('portal', compact('sales'));
     }
@@ -41,7 +43,7 @@ class WebDashboardController extends Controller
 
         $user = User::with('role')->where('email', $credentials['email'])->first();
 
-        if (!$user || !Hash::check($credentials['password'], $user->password)) {
+        if (!$user || !Hash::check($password = $credentials['password'], $user->password)) {
             return back()->withErrors(['email' => 'Email atau password salah.'])->withInput();
         }
 
@@ -83,6 +85,8 @@ class WebDashboardController extends Controller
         }
 
         $query = SupermarketSale::query();
+        $hasFilter = $request->filled('description') || $request->filled('country') || $request->filled('min_price') || $request->filled('max_price');
+
         if ($request->filled('description')) {
             $query->where('description', 'like', '%' . $request->input('description') . '%');
         }
@@ -96,16 +100,23 @@ class WebDashboardController extends Controller
             $query->where('price', '<=', $request->input('max_price'));
         }
 
-        $statsQuery = clone $query;
-        $statistics = [
-            'total_transactions' => $statsQuery->count(),
-            'average_price' => round((float) ($statsQuery->avg('price') ?? 0), 2),
-            'total_quantity' => (int) ($statsQuery->sum('quantity') ?? 0),
-        ];
+        $computeStats = function () use ($query) {
+            $statsQuery = clone $query;
+            return [
+                'total_transactions' => $statsQuery->count(),
+                'average_price' => round((float) ($statsQuery->avg('price') ?? 0), 2),
+                'total_quantity' => (int) ($statsQuery->sum('quantity') ?? 0),
+            ];
+        };
 
-        $sales = $query->orderByDesc('id')->paginate(12)->withQueryString();
+        $statistics = $hasFilter
+            ? $computeStats()
+            : Cache::remember('kasir_global_stats', 60, $computeStats);
 
-        return view('kasir.dashboard', compact('user', 'sales', 'statistics'));
+        $sales = $query->orderByDesc('id')->simplePaginate(10)->withQueryString();
+        $myCredentials = $user->apiCredentials()->orderByDesc('id')->limit(6)->get();
+
+        return view('kasir.dashboard', compact('user', 'sales', 'statistics', 'myCredentials'));
     }
 
     public function generateWebCredentials(Request $request)
@@ -115,37 +126,13 @@ class WebDashboardController extends Controller
             abort(403);
         }
 
-        $secretKey = (string) config('jwt.secret');
-        $ttl = (int) config('jwt.ttl', 3600);
-
-        $randomBytes = bin2hex(random_bytes(24));
-        $checksum = substr(hash_hmac('sha256', $randomBytes, $secretKey), 0, 8);
-        $apiKey = 'sk_live_' . $randomBytes . '_' . $checksum;
-
-        $issuedAt = time();
-        $payload = [
-            'iss' => 'supermarket-api',
-            'sub' => $user->id,
-            'iat' => $issuedAt,
-            'exp' => $issuedAt + $ttl,
-            'data' => [
-                'user_id' => $user->id,
-                'email' => $user->email,
-                'name' => $user->name,
-                'role' => $user->roleName(),
-            ],
-        ];
-        $jwtToken = JWT::encode($payload, $secretKey, 'HS256');
+        $credentials = CredentialService::issueForUser($user);
 
         AuditLogger::log($request, 'web_generate_credentials', [
             'email' => $user->email,
         ], $user, $user->roleName());
 
-        return back()->with('generated_credentials', [
-            'api_key' => $apiKey,
-            'jwt_token' => $jwtToken,
-            'expires_in' => $ttl,
-        ]);
+        return back()->with('generated_credentials', $credentials);
     }
 
     public function storeSaleWeb(Request $request)
@@ -167,6 +154,7 @@ class WebDashboardController extends Controller
         ]);
 
         $sale = SupermarketSale::create($validated);
+        Cache::forget('kasir_global_stats');
 
         AuditLogger::log($request, 'web_store_sale', [
             'sale_id' => $sale->id,
@@ -193,16 +181,17 @@ class WebDashboardController extends Controller
             });
         }
 
-        $sales = $salesQuery->orderByDesc('id')->paginate(10, ['*'], 'sales_page')->withQueryString();
+        $sales = $salesQuery->orderByDesc('id')->simplePaginate(10, ['*'], 'sales_page')->withQueryString();
         $users = User::with('role')->orderByDesc('id')->get();
+        $credentials = ApiCredential::with('user:id,name,email')->orderByDesc('id')->simplePaginate(10, ['*'], 'cred_page')->withQueryString();
 
         $logsQuery = ActivityLog::with('user:id,name,email')->orderByDesc('id');
         if ($request->filled('log_role')) {
             $logsQuery->where('role', $request->input('log_role'));
         }
-        $logs = $logsQuery->paginate(12, ['*'], 'logs_page')->withQueryString();
+        $logs = $logsQuery->paginate(10, ['*'], 'logs_page')->withQueryString();
 
-        return view('admin.dashboard', compact('user', 'sales', 'users', 'logs'));
+        return view('admin.dashboard', compact('user', 'sales', 'users', 'credentials', 'logs'));
     }
 
     public function updateSaleWeb(Request $request, int $id)
@@ -222,6 +211,7 @@ class WebDashboardController extends Controller
         ]);
 
         $sale->update($validated);
+        Cache::forget('kasir_global_stats');
 
         AuditLogger::log($request, 'web_update_sale', [
             'sale_id' => $sale->id,
@@ -240,6 +230,7 @@ class WebDashboardController extends Controller
         $sale = SupermarketSale::findOrFail($id);
         $saleId = $sale->id;
         $sale->delete();
+        Cache::forget('kasir_global_stats');
 
         AuditLogger::log($request, 'web_delete_sale', [
             'sale_id' => $saleId,
@@ -299,6 +290,27 @@ class WebDashboardController extends Controller
         ], $admin, $admin->roleName());
 
         return back()->with('success', 'Status akun ' . $target->email . ' diperbarui.');
+    }
+
+    public function revokeCredentialWeb(Request $request, int $id)
+    {
+        $admin = Auth::user()->load('role');
+        if (!$admin->hasRole(Role::ADMIN)) {
+            abort(403);
+        }
+
+        $credential = ApiCredential::findOrFail($id);
+        $credential->update([
+            'is_active' => false,
+            'revoked_at' => now(),
+        ]);
+
+        AuditLogger::log($request, 'web_revoke_credential', [
+            'credential_id' => $credential->id,
+            'type' => $credential->type,
+        ], $admin, $admin->roleName());
+
+        return back()->with('success', 'Kredensial #' . $credential->id . ' berhasil dicabut.');
     }
 
     private function redirectByRole(User $user)

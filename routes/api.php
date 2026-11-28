@@ -10,8 +10,8 @@ Route::middleware(['port.3111'])->group(function () {
         // Basic Auth (kasir / admin) untuk generate API Key & JWT Token
         Route::post('/auth/token', [AuthController::class, 'generateCredentials'])->name('auth.token');
 
-        // Endpoint GET (Role Guest via API Key + Rate Limit per API Key)
-        Route::middleware(['api.key', 'throttle:api-key-get', 'role:guest'])->group(function () {
+        // Endpoint GET (Role Guest via API Key + Rate Limit & Expiry dari tabel api_credentials)
+        Route::middleware(['api.key', 'role:guest'])->group(function () {
             Route::get('/', [SupermarketSaleController::class, 'index'])->name('sales.index');
             Route::get('/{id}', [SupermarketSaleController::class, 'show'])->whereNumber('id')->name('sales.show');
         });
@@ -31,11 +31,13 @@ Route::middleware(['port.3111'])->group(function () {
         });
     });
 
-    // Endpoint Manajemen User Kasir & Audit Log Khusus Admin
+    // Endpoint Manajemen User Kasir, Kredensial, & Audit Log Khusus Admin
     Route::prefix('admin')->middleware(['jwt.auth', 'role:admin', 'activity.log'])->group(function () {
         Route::get('/users', [AdminUserController::class, 'index'])->name('admin.users.index');
         Route::post('/users', [AdminUserController::class, 'store'])->name('admin.users.store');
         Route::patch('/users/{id}/status', [AdminUserController::class, 'toggleStatus'])->whereNumber('id')->name('admin.users.status');
         Route::get('/logs', [AdminUserController::class, 'logs'])->name('admin.logs.index');
+        Route::get('/credentials', [AdminUserController::class, 'credentials'])->name('admin.credentials.index');
+        Route::patch('/credentials/{id}/revoke', [AdminUserController::class, 'revokeCredential'])->whereNumber('id')->name('admin.credentials.revoke');
     });
 });

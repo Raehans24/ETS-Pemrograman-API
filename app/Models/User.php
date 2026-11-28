@@ -43,6 +43,11 @@ class User extends Authenticatable
         return $this->hasMany(ActivityLog::class);
     }
 
+    public function apiCredentials(): HasMany
+    {
+        return $this->hasMany(ApiCredential::class);
+    }
+
     public function roleName(): string
     {
         return $this->role?->name ?? Role::GUEST;

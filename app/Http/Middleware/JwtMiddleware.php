@@ -2,8 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\ApiCredential;
 use App\Models\Role;
-use App\Models\User;
 use Closure;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
@@ -29,11 +29,28 @@ class JwtMiddleware
         try {
             $decoded = JWT::decode($token, new Key($secretKey, 'HS256'));
             $payload = (array) $decoded;
-            $data = isset($payload['data']) ? (array) $payload['data'] : [];
 
-            $userId = $payload['sub'] ?? ($data['user_id'] ?? null);
-            $user = $userId ? User::with('role')->find($userId) : null;
+            $tokenHash = hash('sha256', $token);
+            $credential = ApiCredential::with('user.role')
+                ->where('token_hash', $tokenHash)
+                ->where('type', ApiCredential::TYPE_JWT)
+                ->first();
 
+            if (!$credential || !$credential->is_active || $credential->revoked_at !== null) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Akses ditolak! Token JWT tidak terdaftar atau sudah dicabut.',
+                ], 401);
+            }
+
+            if ($credential->isExpired()) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Akses ditolak! Token JWT sudah kadaluarsa.',
+                ], 401);
+            }
+
+            $user = $credential->user;
             if (!$user || !$user->is_active) {
                 return response()->json([
                     'status' => 'error',
@@ -48,6 +65,8 @@ class JwtMiddleware
                     'message' => 'Akses ditolak! Role akun tidak valid untuk JWT.',
                 ], 403);
             }
+
+            $credential->forceFill(['last_used_at' => now()])->save();
 
             $request->setUserResolver(fn () => $user);
             $request->attributes->set('auth_role', $roleName);

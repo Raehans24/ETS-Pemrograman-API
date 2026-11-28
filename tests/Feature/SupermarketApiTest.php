@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\ActivityLog;
+use App\Models\ApiCredential;
 use App\Models\Role;
 use App\Models\SupermarketSale;
 use App\Models\User;
@@ -88,6 +89,18 @@ class SupermarketApiTest extends TestCase
             'user_id' => $this->kasir->id,
             'role' => Role::KASIR,
             'action' => 'generate_credentials',
+        ]);
+
+        $this->assertDatabaseHas('api_credentials', [
+            'user_id' => $this->kasir->id,
+            'type' => ApiCredential::TYPE_API_KEY,
+            'is_active' => true,
+        ]);
+
+        $this->assertDatabaseHas('api_credentials', [
+            'user_id' => $this->kasir->id,
+            'type' => ApiCredential::TYPE_JWT,
+            'is_active' => true,
         ]);
     }
 
@@ -222,5 +235,32 @@ class SupermarketApiTest extends TestCase
         $this->actingAs($this->admin)
             ->get('/admin/dashboard')
             ->assertStatus(200);
+    }
+
+    public function test_api_credential_expiry_and_admin_revoke(): void
+    {
+        $kasirCreds = $this->issueCredentials($this->kasir);
+        $adminCreds = $this->issueCredentials($this->admin);
+
+        // Expire API key manually in DB
+        $apiKeyRecord = ApiCredential::where('token_hash', hash('sha256', $kasirCreds['api_key']))->firstOrFail();
+        $apiKeyRecord->update(['expires_at' => now()->subMinute()]);
+
+        $this->getJson('http://localhost:3111/api/sales', ['X-API-KEY' => $kasirCreds['api_key']])
+            ->assertStatus(401);
+
+        // Admin lists credentials and revokes kasir JWT
+        $this->getJson('http://localhost:3111/api/admin/credentials', [
+            'Authorization' => 'Bearer ' . $adminCreds['jwt_token'],
+        ])->assertStatus(200);
+
+        $jwtRecord = ApiCredential::where('token_hash', hash('sha256', $kasirCreds['jwt_token']))->firstOrFail();
+        $this->patchJson("http://localhost:3111/api/admin/credentials/{$jwtRecord->id}/revoke", [], [
+            'Authorization' => 'Bearer ' . $adminCreds['jwt_token'],
+        ])->assertStatus(200);
+
+        $this->postJson('http://localhost:3111/api/sales/statistics', [], [
+            'Authorization' => 'Bearer ' . $kasirCreds['jwt_token'],
+        ])->assertStatus(401);
     }
 }
