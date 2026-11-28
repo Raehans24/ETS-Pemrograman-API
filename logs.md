@@ -80,3 +80,34 @@ File ini mencatat seluruh perubahan yang dilakukan oleh AI pada repository **sup
 
 ### 4. Pengujian
 - **Modified** `tests/Feature/SupermarketApiTest.php` — Menambahkan pengujian penyimpanan `api_credentials`, expiry API Key/JWT, dan revoke kredensial oleh Admin.
+
+
+---
+
+## [2026-11-28] Refactoring View, Guest Self-Service API Key, Expiry 1 Jam, & Test Restriction/Load Time
+
+### 1. Guest Self-Service API Key & Expiry 1 Jam
+- **Created** `database/migrations/2026_11_28_000006_make_api_credentials_user_id_nullable.php` — Mengubah `api_credentials.user_id` menjadi `nullable` agar API Key Guest dapat disimpan.
+- **Modified** `config/jwt.php` — Menyamakan `api_key_ttl` menjadi `3600` detik (1 jam), sejajar dengan `ttl` JWT Token.
+- **Modified** `app/Services/CredentialService.php` & `app/Services/AuditLogger.php` — Menambahkan `issueGuestApiKey()` dan `logGuestKeyGeneration()` sehingga API Key Guest tercatat di `api_credentials` dan `activity_logs`.
+- **Modified** `app/Http/Controllers/AuthController.php` & `routes/api.php` — Menambahkan endpoint `POST /api/sales/auth/guest-key` (dengan throttle `10,1`).
+
+### 2. Refactoring Controller, Model, & Tampilan Web
+- **Modified** `app/Models/SupermarketSale.php` — Menambahkan `scopeFilter()` dan `validationRules()` untuk menghilangkan duplikasi query/validasi.
+- **Modified** `app/Http/Middleware/RoleMiddleware.php`, `routes/web.php`, & `app/Http/Controllers/WebDashboardController.php` — Memindahkan cek role ke route middleware (`role:kasir,admin` dan `role:admin`) serta menambahkan `generateGuestApiKeyWeb()`.
+- **Created** `resources/views/components/ui/table.blade.php`, `credentials-banner.blade.php`, `tabs.blade.php` — Komponen UI tambahan.
+- **Created** `resources/views/admin/partials/sales-tab.blade.php`, `users-tab.blade.php`, `credentials-tab.blade.php`, `logs-tab.blade.php`, `edit-modal.blade.php` — Memecah `admin/dashboard.blade.php` menjadi partial ringkas.
+- **Modified** `resources/views/portal.blade.php`, `kasir/dashboard.blade.php`, `admin/dashboard.blade.php`, `components/ui/input.blade.php` — Penyederhanaan markup & tombol Generate Guest API Key di Portal.
+- **Deleted** `resources/views/welcome.blade.php` — Menghapus view bawaan Laravel yang tidak terpakai.
+
+### 3. Pengujian Restriction & Load Time
+- **Modified** `tests/Feature/SupermarketApiTest.php` — Menambahkan test Guest generate API Key, expiry 1 jam API Key & JWT, reset rate limit setelah 1 menit, pembatasan lintas auth, dan test waktu loading halaman web (`< 500ms`).
+
+
+---
+
+## [2026-11-28] Auto-Nonaktifkan (`is_active = 0`) Kredensial Expired
+- **Modified** `app/Models/ApiCredential.php` — Menambahkan helper `markAsInactive()`.
+- **Modified** `app/Http/Middleware/ApiKeyMiddleware.php` & `app/Http/Middleware/JwtMiddleware.php` — Otomatis mengubah `is_active` menjadi `0` di tabel `api_credentials` saat API Key atau JWT terdeteksi kadaluarsa (`ExpiredException` / `isExpired()`).
+- **Created** `app/Console/Commands/ExpireApiCredentials.php` & **Modified** `routes/console.php` — Artisan command `credentials:expire` dan jadwal `everyMinute()` untuk menonaktifkan kredensial kadaluarsa secara berkala.
+- **Modified** `tests/Feature/SupermarketApiTest.php` — Memastikan `is_active` menjadi `false` (`0`) setelah API Key & JWT kadaluarsa digunakan.

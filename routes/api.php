@@ -9,6 +9,10 @@ Route::middleware(['port.3111'])->group(function () {
     Route::prefix('sales')->group(function () {
         // Basic Auth (kasir / admin) untuk generate API Key & JWT Token
         Route::post('/auth/token', [AuthController::class, 'generateCredentials'])->name('auth.token');
+        // Guest generate API Key sendiri (rate limited agar tidak spam)
+        Route::post('/auth/guest-key', [AuthController::class, 'generateGuestApiKey'])
+            ->middleware('throttle:10,1')
+            ->name('auth.guest_key');
 
         // Endpoint GET (Role Guest via API Key + Rate Limit & Expiry dari tabel api_credentials)
         Route::middleware(['api.key', 'role:guest'])->group(function () {

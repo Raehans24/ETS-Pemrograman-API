@@ -9,9 +9,6 @@ use Illuminate\Http\Request;
 
 class AuditLogger
 {
-    /**
-     * Record activity for kasir and admin roles only (guest is excluded).
-     */
     public static function log(
         Request $request,
         string $action,
@@ -26,9 +23,24 @@ class AuditLogger
             return;
         }
 
+        self::writeEntry($request, $action, $resolvedRole, $resolvedUser?->id, $details);
+    }
+
+    public static function logGuestKeyGeneration(Request $request, array $details = []): void
+    {
+        self::writeEntry($request, 'guest_generate_api_key', Role::GUEST, null, $details);
+    }
+
+    private static function writeEntry(
+        Request $request,
+        string $action,
+        string $role,
+        ?int $userId,
+        array $details
+    ): void {
         ActivityLog::create([
-            'user_id' => $resolvedUser?->id,
-            'role' => $resolvedRole,
+            'user_id' => $userId,
+            'role' => $role,
             'action' => $action,
             'method' => $request->method(),
             'endpoint' => '/' . ltrim($request->path(), '/'),

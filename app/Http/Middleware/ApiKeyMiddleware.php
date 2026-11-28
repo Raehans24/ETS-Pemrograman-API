@@ -61,6 +61,7 @@ class ApiKeyMiddleware
             }
 
             if ($credential->isExpired()) {
+                $credential->markAsInactive();
                 return ['error' => 'Akses ditolak! API Key sudah kadaluarsa.', 'status' => 401];
             }
 

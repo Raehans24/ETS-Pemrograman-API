@@ -69,4 +69,20 @@ class AuthController extends Controller
             'credentials' => $credentials,
         ], 200);
     }
+
+    public function generateGuestApiKey(Request $request)
+    {
+        $credentials = CredentialService::issueGuestApiKey();
+
+        AuditLogger::logGuestKeyGeneration($request, [
+            'token_preview' => substr($credentials['api_key'], 0, 16) . '...',
+        ]);
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'API Key Guest berhasil digenerate',
+            'role' => Role::GUEST,
+            'credentials' => $credentials,
+        ], 200);
+    }
 }

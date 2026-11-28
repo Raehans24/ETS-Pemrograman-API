@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Models\ApiCredential;
 use App\Models\Role;
 use Closure;
+use Firebase\JWT\ExpiredException;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
 use Illuminate\Http\Request;
@@ -25,12 +26,12 @@ class JwtMiddleware
 
         $token = substr($header, 7);
         $secretKey = (string) config('jwt.secret');
+        $tokenHash = hash('sha256', $token);
 
         try {
             $decoded = JWT::decode($token, new Key($secretKey, 'HS256'));
             $payload = (array) $decoded;
 
-            $tokenHash = hash('sha256', $token);
             $credential = ApiCredential::with('user.role')
                 ->where('token_hash', $tokenHash)
                 ->where('type', ApiCredential::TYPE_JWT)
@@ -44,6 +45,8 @@ class JwtMiddleware
             }
 
             if ($credential->isExpired()) {
+                $credential->markAsInactive();
+
                 return response()->json([
                     'status' => 'error',
                     'message' => 'Akses ditolak! Token JWT sudah kadaluarsa.',
@@ -71,6 +74,16 @@ class JwtMiddleware
             $request->setUserResolver(fn () => $user);
             $request->attributes->set('auth_role', $roleName);
             $request->merge(['jwt_payload' => $payload]);
+        } catch (ExpiredException $e) {
+            ApiCredential::where('token_hash', $tokenHash)
+                ->where('type', ApiCredential::TYPE_JWT)
+                ->where('is_active', true)
+                ->update(['is_active' => false]);
+
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Akses ditolak! Token JWT sudah kadaluarsa: ' . $e->getMessage(),
+            ], 401);
         } catch (\Exception $e) {
             return response()->json([
                 'status' => 'error',

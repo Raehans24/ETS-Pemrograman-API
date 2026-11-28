@@ -12,18 +12,12 @@ class CredentialService
     {
         $secretKey = (string) config('jwt.secret');
         $jwtTtl = (int) config('jwt.ttl', 3600);
-        $apiKeyTtl = (int) config('jwt.api_key_ttl', 86400);
-        $rateLimitMax = (int) config('jwt.api_key_rate_limit', 60);
-
-        $randomBytes = bin2hex(random_bytes(24));
-        $checksum = substr(hash_hmac('sha256', $randomBytes, $secretKey), 0, 8);
-        $apiKey = 'sk_live_' . $randomBytes . '_' . $checksum;
+        $apiKeyData = self::createApiKeyRecord($user->id);
 
         $issuedAt = time();
         $jwtExpiresAt = now()->addSeconds($jwtTtl);
-        $apiKeyExpiresAt = now()->addSeconds($apiKeyTtl);
 
-        $payload = [
+        $jwtToken = JWT::encode([
             'iss' => 'supermarket-api',
             'sub' => $user->id,
             'iat' => $issuedAt,
@@ -35,20 +29,7 @@ class CredentialService
                 'name' => $user->name,
                 'role' => $user->roleName(),
             ],
-        ];
-
-        $jwtToken = JWT::encode($payload, $secretKey, 'HS256');
-
-        ApiCredential::create([
-            'user_id' => $user->id,
-            'type' => ApiCredential::TYPE_API_KEY,
-            'token_hash' => hash('sha256', $apiKey),
-            'token_preview' => substr($apiKey, 0, 16) . '...',
-            'is_active' => true,
-            'expires_at' => $apiKeyExpiresAt,
-            'rate_limit_max' => $rateLimitMax,
-            'rate_limit_hits' => 0,
-        ]);
+        ], $secretKey, 'HS256');
 
         ApiCredential::create([
             'user_id' => $user->id,
@@ -59,13 +40,44 @@ class CredentialService
             'expires_at' => $jwtExpiresAt,
         ]);
 
-        return [
-            'api_key' => $apiKey,
+        return array_merge($apiKeyData, [
             'jwt_token' => $jwtToken,
             'expires_in' => $jwtTtl,
-            'api_key_expires_in' => $apiKeyTtl,
-            'api_key_expires_at' => $apiKeyExpiresAt->toIso8601String(),
             'jwt_expires_at' => $jwtExpiresAt->toIso8601String(),
+        ]);
+    }
+
+    public static function issueGuestApiKey(): array
+    {
+        return self::createApiKeyRecord(null);
+    }
+
+    private static function createApiKeyRecord(?int $userId): array
+    {
+        $secretKey = (string) config('jwt.secret');
+        $apiKeyTtl = (int) config('jwt.api_key_ttl', 3600);
+        $rateLimitMax = (int) config('jwt.api_key_rate_limit', 60);
+
+        $randomBytes = bin2hex(random_bytes(24));
+        $checksum = substr(hash_hmac('sha256', $randomBytes, $secretKey), 0, 8);
+        $apiKey = 'sk_live_' . $randomBytes . '_' . $checksum;
+        $expiresAt = now()->addSeconds($apiKeyTtl);
+
+        ApiCredential::create([
+            'user_id' => $userId,
+            'type' => ApiCredential::TYPE_API_KEY,
+            'token_hash' => hash('sha256', $apiKey),
+            'token_preview' => substr($apiKey, 0, 16) . '...',
+            'is_active' => true,
+            'expires_at' => $expiresAt,
+            'rate_limit_max' => $rateLimitMax,
+            'rate_limit_hits' => 0,
+        ]);
+
+        return [
+            'api_key' => $apiKey,
+            'api_key_expires_in' => $apiKeyTtl,
+            'api_key_expires_at' => $expiresAt->toIso8601String(),
         ];
     }
 }

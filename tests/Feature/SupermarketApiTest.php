@@ -263,4 +263,98 @@ class SupermarketApiTest extends TestCase
             'Authorization' => 'Bearer ' . $kasirCreds['jwt_token'],
         ])->assertStatus(401);
     }
+
+    public function test_guest_can_generate_own_api_key_recorded_in_db_and_logs(): void
+    {
+        $apiResponse = $this->postJson('http://localhost:3111/api/sales/auth/guest-key');
+        $apiResponse->assertStatus(200)
+            ->assertJsonPath('role', Role::GUEST)
+            ->assertJsonPath('credentials.api_key_expires_in', 3600);
+
+        $apiKey = $apiResponse->json('credentials.api_key');
+
+        $this->assertDatabaseHas('api_credentials', [
+            'user_id' => null,
+            'type' => ApiCredential::TYPE_API_KEY,
+            'token_hash' => hash('sha256', $apiKey),
+            'is_active' => true,
+        ]);
+
+        $this->assertDatabaseHas('activity_logs', [
+            'user_id' => null,
+            'role' => Role::GUEST,
+            'action' => 'guest_generate_api_key',
+        ]);
+
+        // Guest API key works on GET endpoint
+        $this->getJson('http://localhost:3111/api/sales', ['X-API-KEY' => $apiKey])
+            ->assertStatus(200);
+
+        // Web portal guest key generation also works
+        $this->post('/guest/api-key')
+            ->assertRedirect()
+            ->assertSessionHas('generated_guest_key');
+    }
+
+    public function test_api_key_and_jwt_expire_after_one_hour_and_rate_limit_resets(): void
+    {
+        config(['jwt.api_key_rate_limit' => 2]);
+
+        $creds = $this->issueCredentials($this->kasir);
+        $this->assertSame(3600, $creds['expires_in']);
+        $this->assertSame(3600, $creds['api_key_expires_in']);
+
+        // Hit rate limit (2 allowed, 3rd returns 429)
+        $this->getJson('http://localhost:3111/api/sales', ['X-API-KEY' => $creds['api_key']])->assertStatus(200);
+        $this->getJson('http://localhost:3111/api/sales', ['X-API-KEY' => $creds['api_key']])->assertStatus(200);
+        $this->getJson('http://localhost:3111/api/sales', ['X-API-KEY' => $creds['api_key']])
+            ->assertStatus(429)
+            ->assertHeader('X-RateLimit-Remaining', '0')
+            ->assertHeader('Retry-After');
+
+        // Cross-auth restrictions: API key cannot hit JWT routes; JWT cannot hit GET routes without API key
+        $this->postJson('http://localhost:3111/api/sales/store', [], ['X-API-KEY' => $creds['api_key']])
+            ->assertStatus(401);
+        $this->getJson('http://localhost:3111/api/sales', ['Authorization' => 'Bearer ' . $creds['jwt_token']])
+            ->assertStatus(401);
+
+        // After 61 seconds, rate limit window resets
+        $this->travel(61)->seconds();
+        $this->getJson('http://localhost:3111/api/sales', ['X-API-KEY' => $creds['api_key']])->assertStatus(200);
+
+        // After 61 minutes (> 1 hour), both API Key and JWT expire and is_active becomes false (0)
+        $this->travel(61)->minutes();
+        $this->getJson('http://localhost:3111/api/sales', ['X-API-KEY' => $creds['api_key']])->assertStatus(401);
+        $this->postJson('http://localhost:3111/api/sales/statistics', [], [
+            'Authorization' => 'Bearer ' . $creds['jwt_token'],
+        ])->assertStatus(401);
+
+        $this->assertDatabaseHas('api_credentials', [
+            'token_hash' => hash('sha256', $creds['api_key']),
+            'is_active' => false,
+        ]);
+        $this->assertDatabaseHas('api_credentials', [
+            'token_hash' => hash('sha256', $creds['jwt_token']),
+            'is_active' => false,
+        ]);
+    }
+
+    public function test_web_pages_load_fast(): void
+    {
+        $routes = [
+            ['user' => null, 'uri' => '/'],
+            ['user' => null, 'uri' => '/login'],
+            ['user' => $this->kasir, 'uri' => '/kasir/dashboard'],
+            ['user' => $this->admin, 'uri' => '/admin/dashboard'],
+        ];
+
+        foreach ($routes as $case) {
+            $start = microtime(true);
+            $request = $case['user'] ? $this->actingAs($case['user']) : $this;
+            $request->get($case['uri'])->assertStatus(200);
+            $elapsedMs = (microtime(true) - $start) * 1000;
+
+            $this->assertLessThan(500, $elapsedMs, "Halaman {$case['uri']} terlalu lambat ({$elapsedMs} ms)");
+        }
+    }
 }

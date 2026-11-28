@@ -51,4 +51,11 @@ class ApiCredential extends Model
     {
         return $this->is_active && $this->revoked_at === null && !$this->isExpired();
     }
+
+    public function markAsInactive(): void
+    {
+        if ($this->is_active) {
+            $this->forceFill(['is_active' => false])->save();
+        }
+    }
 }
