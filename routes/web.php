@@ -13,12 +13,14 @@ Route::middleware('otel')->group(function () {
     Route::post('/login', [WebDashboardController::class, 'login'])->name('login.submit');
     Route::post('/logout', [WebDashboardController::class, 'logout'])->middleware('auth')->name('logout');
 
+    // Dashboard kasir & admin
     Route::middleware(['auth', 'role:kasir,admin'])->prefix('kasir')->group(function () {
         Route::get('/dashboard', [WebDashboardController::class, 'kasirDashboard'])->name('kasir.dashboard');
         Route::post('/credentials', [WebDashboardController::class, 'generateWebCredentials'])->name('kasir.credentials');
         Route::post('/sales', [WebDashboardController::class, 'storeSaleWeb'])->name('kasir.sales.store');
     });
 
+    // Dashboard admin
     Route::middleware(['auth', 'role:admin'])->prefix('admin')->group(function () {
         Route::get('/dashboard', [WebDashboardController::class, 'adminDashboard'])->name('admin.dashboard');
         Route::put('/sales/{id}', [WebDashboardController::class, 'updateSaleWeb'])->name('admin.sales.update');
