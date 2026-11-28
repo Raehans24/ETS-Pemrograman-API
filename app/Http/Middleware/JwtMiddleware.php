@@ -69,7 +69,10 @@ class JwtMiddleware
                 ], 403);
             }
 
-            $credential->forceFill(['last_used_at' => now()])->save();
+            // Throttle update last_used_at maksimal 1 menit sekali untuk menghindari write lock di setiap request
+            if ($credential->last_used_at === null || $credential->last_used_at->lt(now()->subMinute())) {
+                $credential->forceFill(['last_used_at' => now()])->save();
+            }
 
             $request->setUserResolver(fn () => $user);
             $request->attributes->set('auth_role', $roleName);

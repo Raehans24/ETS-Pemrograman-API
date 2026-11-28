@@ -71,7 +71,9 @@ class ApiKeyMiddleware
             if ($credential->rate_limit_reset_at === null || $now->greaterThanOrEqualTo($credential->rate_limit_reset_at)) {
                 $credential->rate_limit_hits = 1;
                 $credential->rate_limit_reset_at = $now->copy()->addMinute();
-                $credential->last_used_at = $now;
+                if ($credential->last_used_at === null || $credential->last_used_at->lt($now->copy()->subMinute())) {
+                    $credential->last_used_at = $now;
+                }
                 $credential->save();
 
                 return [
@@ -93,7 +95,9 @@ class ApiKeyMiddleware
             }
 
             $credential->rate_limit_hits += 1;
-            $credential->last_used_at = $now;
+            if ($credential->last_used_at === null || $credential->last_used_at->lt($now->copy()->subMinute())) {
+                $credential->last_used_at = $now;
+            }
             $credential->save();
 
             return [

@@ -26,12 +26,29 @@ class OpenTelemetryMiddleware
             $statusCode = $response->getStatusCode();
         } catch (\Throwable $e) {
             TelemetryService::finishTrace($context, $request, 500, $e);
+            $request->attributes->set('otel_recorded', true);
             throw $e;
         }
 
-        TelemetryService::finishTrace($context, $request, $statusCode);
+        $request->attributes->set('otel_context', $context);
+        $request->attributes->set('otel_status_code', $statusCode);
         $response->headers->set('X-Trace-Id', $context['trace_id']);
 
         return $response;
+    }
+
+    public function terminate(Request $request, Response $response): void
+    {
+        if (!config('opentelemetry.enabled', true) || $request->attributes->get('otel_recorded')) {
+            return;
+        }
+
+        $context = $request->attributes->get('otel_context');
+        if (!is_array($context)) {
+            return;
+        }
+
+        $statusCode = (int) $request->attributes->get('otel_status_code', $response->getStatusCode());
+        TelemetryService::finishTrace($context, $request, $statusCode);
     }
 }

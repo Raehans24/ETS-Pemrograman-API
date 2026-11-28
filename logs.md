@@ -168,3 +168,11 @@ File ini mencatat seluruh perubahan yang dilakukan oleh AI pada repository **sup
 - **Modified** `bootstrap/app.php`, `routes/api.php`, `config/jwt.php` — Menghapus alias `port.3111`, middleware pada grup route API, dan key konfigurasi `allowed_port`.
 - **Modified** `config/volttest.php`, `app/Services/VoltTestRunnerService.php`, `resources/views/admin/partials/volttest-tab.blade.php` — Mengarahkan default Base URL & preset VoltTest ke `url('/')` / `APP_URL`.
 - **Modified** `resources/views/layouts/app.blade.php`, `resources/views/portal.blade.php`, `tests/Feature/SupermarketApiTest.php`, `README.md` — Menghapus label/test port `3111`.
+
+
+## 2026-11-28 — Optimasi Performa Database Query & Latency API
+- **Created** `database/migrations/2026_11_28_000009_add_performance_indexes.php` — Menambahkan index pada `supermarket_sales` (`country`, `price`, `stock_code`, `(country, price)`), `activity_logs` (`action`), dan `telemetry_logs` (`(created_at, is_error)`).
+- **Modified** `app/Http/Controllers/SupermarketSaleController.php` & `app/Http/Controllers/AdminUserController.php` — Mengganti `paginate()` menjadi `simplePaginate()` untuk menghilangkan `COUNT(*)` penuh; menggabungkan 3 query `statistics()` menjadi 1 query `selectRaw` dengan cache 30 detik (auto-invalidate saat `store`/`update`/`destroy`).
+- **Modified** `app/Http/Middleware/ApiKeyMiddleware.php` & `app/Http/Middleware/JwtMiddleware.php` — Mengurangi write I/O dengan men-throttle pembaruan `last_used_at` maksimal 1 menit sekali.
+- **Modified** `app/Http/Middleware/OpenTelemetryMiddleware.php` — Memindahkan pencatatan `TelemetryLog` ke method `terminate()` (Terminable Middleware).
+- **Modified** `.env` (`CACHE_STORE=file`) & `VOLTEST_MONITORING_GUIDE.md` — Menghilangkan overhead query cache database di setiap request dan menambahkan panduan benchmarking.

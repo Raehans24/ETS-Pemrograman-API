@@ -15,7 +15,7 @@ class AdminUserController extends Controller
         $users = User::with('role:id,name')
             ->select(['id', 'name', 'email', 'role_id', 'is_active', 'created_at'])
             ->orderByDesc('id')
-            ->paginate(15);
+            ->simplePaginate(15);
 
         return response()->json([
             'status' => 'success',
@@ -118,7 +118,7 @@ class AdminUserController extends Controller
             $query->where('user_id', $request->input('user_id'));
         }
 
-        $logs = $query->paginate(10);
+        $logs = $query->simplePaginate(10);
 
         return response()->json([
             'status' => 'success',
@@ -146,7 +146,7 @@ class AdminUserController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => 'Daftar kredensial berhasil diambil',
-            'data' => $query->paginate(10),
+            'data' => $query->simplePaginate(10),
         ], 200);
     }
 
