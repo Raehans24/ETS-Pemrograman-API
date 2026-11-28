@@ -10,12 +10,12 @@ Route::middleware(['otel', 'port.3111'])->group(function () {
     Route::prefix('sales')->group(function () {
         // Basic Auth (kasir / admin) untuk generate API Key & JWT Token
         Route::post('/auth/token', [AuthController::class, 'generateCredentials'])->name('auth.token');
-        // Guest generate API Key sendiri (rate limited agar tidak spam)
+        // Guest generate API Key sendiri (rate limited)
         Route::post('/auth/guest-key', [AuthController::class, 'generateGuestApiKey'])
             ->middleware('throttle:10,1')
             ->name('auth.guest_key');
 
-        // Endpoint GET (Role Guest via API Key + Rate Limit & Expiry dari tabel api_credentials)
+        // Endpoint GET (Role Guest via API Key + Rate Limit & Expiry)
         Route::middleware(['api.key', 'role:guest'])->group(function () {
             Route::get('/', [SupermarketSaleController::class, 'index'])->name('sales.index');
             Route::get('/{id}', [SupermarketSaleController::class, 'show'])->whereNumber('id')->name('sales.show');
@@ -38,12 +38,20 @@ Route::middleware(['otel', 'port.3111'])->group(function () {
 
     // Endpoint Manajemen User Kasir, Kredensial, & Audit Log Khusus Admin
     Route::prefix('admin')->middleware(['jwt.auth', 'role:admin', 'activity.log'])->group(function () {
+
+        // Endpoint manajemen user
         Route::get('/users', [AdminUserController::class, 'index'])->name('admin.users.index');
         Route::post('/users', [AdminUserController::class, 'store'])->name('admin.users.store');
         Route::patch('/users/{id}/status', [AdminUserController::class, 'toggleStatus'])->whereNumber('id')->name('admin.users.status');
+
+        // Endpoint logs
         Route::get('/logs', [AdminUserController::class, 'logs'])->name('admin.logs.index');
+
+        // Endpoint credentials
         Route::get('/credentials', [AdminUserController::class, 'credentials'])->name('admin.credentials.index');
         Route::patch('/credentials/{id}/revoke', [AdminUserController::class, 'revokeCredential'])->whereNumber('id')->name('admin.credentials.revoke');
+
+        // Endpoint OpenTelemmetry
         Route::get('/telemetry/summary', [TelemetryController::class, 'summary'])->name('admin.telemetry.summary');
         Route::get('/telemetry/traces', [TelemetryController::class, 'traces'])->name('admin.telemetry.traces');
         Route::delete('/telemetry/clear', [TelemetryController::class, 'clear'])->name('admin.telemetry.clear');
