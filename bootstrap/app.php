@@ -3,6 +3,7 @@
 use App\Http\Middleware\ActivityLogMiddleware;
 use App\Http\Middleware\ApiKeyMiddleware;
 use App\Http\Middleware\JwtMiddleware;
+use App\Http\Middleware\OpenTelemetryMiddleware;
 use App\Http\Middleware\PortRestrictionMiddleware;
 use App\Http\Middleware\RoleMiddleware;
 use Illuminate\Foundation\Application;
@@ -19,6 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
+            'otel' => OpenTelemetryMiddleware::class,
             'port.3111' => PortRestrictionMiddleware::class,
             'api.key' => ApiKeyMiddleware::class,
             'jwt.auth' => JwtMiddleware::class,

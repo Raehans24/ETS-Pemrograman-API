@@ -111,3 +111,26 @@ File ini mencatat seluruh perubahan yang dilakukan oleh AI pada repository **sup
 - **Modified** `app/Http/Middleware/ApiKeyMiddleware.php` & `app/Http/Middleware/JwtMiddleware.php` — Otomatis mengubah `is_active` menjadi `0` di tabel `api_credentials` saat API Key atau JWT terdeteksi kadaluarsa (`ExpiredException` / `isExpired()`).
 - **Created** `app/Console/Commands/ExpireApiCredentials.php` & **Modified** `routes/console.php` — Artisan command `credentials:expire` dan jadwal `everyMinute()` untuk menonaktifkan kredensial kadaluarsa secara berkala.
 - **Modified** `tests/Feature/SupermarketApiTest.php` — Memastikan `is_active` menjadi `false` (`0`) setelah API Key & JWT kadaluarsa digunakan.
+
+
+---
+
+## [2026-11-28] Sistem Monitoring API OpenTelemetry (4 Golden Signals), Update README, & Panduan VolTest
+
+### 1. Konfigurasi, Migrasi, & Model Telemetri
+- **Created** `config/opentelemetry.php` — Konfigurasi `enabled`, `service_name`, `otlp_endpoint`, `export_otlp`, dan `store_db`.
+- **Created** `database/migrations/2026_11_28_000007_create_telemetry_logs_table.php` — Tabel `telemetry_logs` untuk menyimpan trace, latency, status, error, memory, jumlah query DB, dan concurrency.
+- **Created** `app/Models/TelemetryLog.php` — Model `TelemetryLog`.
+
+### 2. Instrumentasi OpenTelemetry & Endpoint Admin
+- **Created** `app/Services/TelemetryService.php` — Mengukur **Latency**, **Traffic**, **Errors**, dan **Saturation** (in-flight concurrency, peak memory, DB query count/time) serta mendukung ekspor OTLP dan agregasi summary (Avg, P95, P99, RPS, Error Rate).
+- **Created** `app/Http/Middleware/OpenTelemetryMiddleware.php` (`otel`) — Middleware terluar untuk `/api/*` yang menyematkan header `X-Trace-Id` pada setiap response.
+- **Modified** `bootstrap/app.php` & `routes/api.php` — Mendaftarkan alias `otel` dan menerapkannya pada seluruh grup route API, serta menambahkan endpoint `GET /api/admin/telemetry/summary`, `GET /api/admin/telemetry/traces`, dan `DELETE /api/admin/telemetry/clear`.
+- **Created** `app/Http/Controllers/TelemetryController.php` — Controller API monitoring untuk Admin.
+
+### 3. Dashboard Monitoring & Dokumentasi
+- **Modified** `app/Http/Controllers/WebDashboardController.php`, `routes/web.php`, & `resources/views/admin/dashboard.blade.php` — Menambahkan tab **Monitoring (4 Golden Signals)** dan aksi reset telemetri.
+- **Created** `resources/views/admin/partials/monitoring-tab.blade.php` — Tampilan kartu 4 Golden Signals dan tabel trace terbaru.
+- **Modified** `README.md` — Diperbarui dengan dokumentasi lengkap project Supermarket API.
+- **Created** `VOLTEST_MONITORING_GUIDE.md` — Panduan load testing dengan VolTest dan penjelasan sistem monitoring API.
+- **Created** `tests/Feature/TelemetryMonitoringTest.php` — Pengujian 4 Golden Signals, header `X-Trace-Id`, dan otorisasi endpoint telemetri admin.

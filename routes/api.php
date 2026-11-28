@@ -3,9 +3,10 @@
 use App\Http\Controllers\AdminUserController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\SupermarketSaleController;
+use App\Http\Controllers\TelemetryController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['port.3111'])->group(function () {
+Route::middleware(['otel', 'port.3111'])->group(function () {
     Route::prefix('sales')->group(function () {
         // Basic Auth (kasir / admin) untuk generate API Key & JWT Token
         Route::post('/auth/token', [AuthController::class, 'generateCredentials'])->name('auth.token');
@@ -43,5 +44,8 @@ Route::middleware(['port.3111'])->group(function () {
         Route::get('/logs', [AdminUserController::class, 'logs'])->name('admin.logs.index');
         Route::get('/credentials', [AdminUserController::class, 'credentials'])->name('admin.credentials.index');
         Route::patch('/credentials/{id}/revoke', [AdminUserController::class, 'revokeCredential'])->whereNumber('id')->name('admin.credentials.revoke');
+        Route::get('/telemetry/summary', [TelemetryController::class, 'summary'])->name('admin.telemetry.summary');
+        Route::get('/telemetry/traces', [TelemetryController::class, 'traces'])->name('admin.telemetry.traces');
+        Route::delete('/telemetry/clear', [TelemetryController::class, 'clear'])->name('admin.telemetry.clear');
     });
 });

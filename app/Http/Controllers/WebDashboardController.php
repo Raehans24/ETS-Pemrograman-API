@@ -6,9 +6,11 @@ use App\Models\ActivityLog;
 use App\Models\ApiCredential;
 use App\Models\Role;
 use App\Models\SupermarketSale;
+use App\Models\TelemetryLog;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\CredentialService;
+use App\Services\TelemetryService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
@@ -142,7 +144,23 @@ class WebDashboardController extends Controller
             ->paginate(10, ['*'], 'logs_page')
             ->withQueryString();
 
-        return view('admin.dashboard', compact('sales', 'users', 'credentials', 'logs'));
+        $telemetryMinutes = max(1, (int) $request->input('telemetry_minutes', 60));
+        $telemetrySummary = TelemetryService::summary($telemetryMinutes);
+        $traces = TelemetryLog::query()
+            ->when($request->boolean('only_errors'), fn ($q) => $q->where('is_error', true))
+            ->orderByDesc('id')
+            ->simplePaginate(10, ['*'], 'trace_page')
+            ->withQueryString();
+
+        return view('admin.dashboard', compact('sales', 'users', 'credentials', 'logs', 'telemetrySummary', 'traces'));
+    }
+
+    public function clearTelemetryWeb(Request $request)
+    {
+        TelemetryLog::query()->delete();
+        AuditLogger::log($request, 'web_clear_telemetry');
+
+        return back()->with('success', 'Data telemetri OpenTelemetry berhasil direset.');
     }
 
     public function updateSaleWeb(Request $request, int $id)

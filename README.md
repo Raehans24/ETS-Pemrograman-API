@@ -1,58 +1,75 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Supermarket API (Laravel)
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+REST API dan Web Dashboard berbasis **Laravel 13** & **PHP 8.3** untuk manajemen data transaksi supermarket (`supermarket_sales`) dengan keamanan berlapis, enkripsi data sensitif, kontrol akses berbasis role (**RBAC**), serta sistem monitoring **OpenTelemetry (Four Golden Signals)**.
 
-## About Laravel
+---
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Fitur Utama
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+1. **Pembatasan Port API (`3111`)**: Seluruh endpoint `/api/*` dilindungi oleh `PortRestrictionMiddleware` (`port.3111`).
+2. **Role-Based Access Control (RBAC)**:
+   - **`guest`**: Mengakses endpoint `GET` dengan header `X-API-KEY` (dapat men-generate API Key sendiri di Portal Guest atau `/api/sales/auth/guest-key`), dibatasi *rate limit* per API Key.
+   - **`kasir`**: Login via **HTTP Basic Auth** untuk generate kredensial, lalu menggunakan **JWT Bearer** untuk `search`, `store`, dan `statistics`.
+   - **`admin`**: Akses penuh CRUD transaksi (`update`, `delete`), membuat & mengelola akun `kasir`, me-revoke kredensial, melihat `activity_logs`, dan memantau dashboard monitoring. *(Akun admin hanya dibuat langsung dari backend.)*
+3. **Stateful Credentials (`api_credentials`)**:
+   - Semua API Key dan JWT Token tercatat di tabel `api_credentials` dengan masa berlaku **1 jam (`3600` detik)**, pelacakan *rate limit* per key, serta penonaktifan otomatis (`is_active = 0`) saat kadaluarsa.
+4. **Selective Database Encryption**:
+   - Kolom sensitif (`invoice`, `customer_id` pada `supermarket_sales` dan `details` pada `activity_logs`) dienkripsi menggunakan `APP_KEY`, sementara kolom pencarian & statistik tetap cepat di SQL.
+5. **Web Dashboard (Blade + Tailwind CSS)**:
+   - Portal Guest (`/`), Login (`/login`), Dashboard Kasir (`/kasir/dashboard`), dan Dashboard Admin (`/admin/dashboard`).
+6. **OpenTelemetry API Monitoring (4 Golden Signals)**:
+   - Mengukur **Latency**, **Traffic**, **Errors**, dan **Saturation** pada setiap request API serta menyematkan header `X-Trace-Id`.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+---
 
-## Learning Laravel
+## Setup & Menjalankan di Lokal (Laragon)
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+```powershell
+# 1. Install dependencies (opsional: tambahkan OpenTelemetry SDK untuk ekspor OTLP)
+composer install
+composer require open-telemetry/sdk open-telemetry/exporter-otlp
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+# 2. Migrasi database & seeder awal
+php artisan migrate
+php artisan db:seed --class=RoleSeeder
+php artisan db:seed --class=UserSeeder
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+# 3. (Jika tabel supermarket_sales sudah berisi data CSV plain text)
+php artisan sales:encrypt-existing
 
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
-
-```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+# 4. Jalankan server pada port 3111
+php artisan serve --port=3111
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+### Akun Default (Seeder)
+- **Admin**: `admin@supermarket.test` / `password123`
+- **Kasir**: `kasir@supermarket.test` / `password123`
 
-## Contributing
+---
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+## Daftar Endpoint Utama (`/api`)
 
-## Code of Conduct
+| Method | Endpoint | Auth / Role | Keterangan |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/sales/auth/guest-key` | Publik (Throttle) | Guest generate API Key (1 jam) |
+| `POST` | `/api/sales/auth/token` | Basic Auth (`kasir`/`admin`) | Generate API Key + JWT Token |
+| `GET` | `/api/sales` & `/api/sales/{id}` | `X-API-KEY` (`guest`) | List & detail transaksi (rate limited) |
+| `POST` | `/api/sales/search` | Bearer JWT (`kasir`/`admin`) | Pencarian transaksi |
+| `POST` | `/api/sales/store` | Bearer JWT (`kasir`/`admin`) | Tambah transaksi baru |
+| `POST` | `/api/sales/statistics` | Bearer JWT (`kasir`/`admin`) | Statistik transaksi |
+| `PUT/PATCH/DELETE` | `/api/sales/{id}` | Bearer JWT (`admin`) | Ubah & hapus transaksi |
+| `GET/POST/PATCH` | `/api/admin/users*` | Bearer JWT (`admin`) | Kelola akun `kasir` |
+| `GET/PATCH` | `/api/admin/credentials*` | Bearer JWT (`admin`) | Lihat & revoke API Key / JWT |
+| `GET` | `/api/admin/logs` | Bearer JWT (`admin`) | Audit log (10 data/halaman) |
+| `GET/DELETE` | `/api/admin/telemetry/*` | Bearer JWT (`admin`) | Monitoring 4 Golden Signals |
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+---
 
-## Security Vulnerabilities
+## Pengujian & Monitoring VolTest
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+- Jalankan automated feature tests:
+  ```powershell
+  php artisan test
+  ```
+- Panduan lengkap sistem monitoring OpenTelemetry dan cara melakukan load testing dengan **VolTest** tersedia di [VOLTEST_MONITORING_GUIDE.md](VOLTEST_MONITORING_GUIDE.md).
+- Catatan seluruh perubahan project terdokumentasi di [logs.md](logs.md).
