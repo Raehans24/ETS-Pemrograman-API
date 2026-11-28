@@ -1,6 +1,10 @@
 <?php
 
+use App\Http\Middleware\ActivityLogMiddleware;
 use App\Http\Middleware\ApiKeyMiddleware;
+use App\Http\Middleware\JwtMiddleware;
+use App\Http\Middleware\PortRestrictionMiddleware;
+use App\Http\Middleware\RoleMiddleware;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -15,8 +19,11 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
-            'api.key' => \App\Http\Middleware\ApiKeyMiddleware::class,
-            'jwt.auth' => \App\Http\Middleware\JwtMiddleware::class, 
+            'port.3111' => PortRestrictionMiddleware::class,
+            'api.key' => ApiKeyMiddleware::class,
+            'jwt.auth' => JwtMiddleware::class,
+            'role' => RoleMiddleware::class,
+            'activity.log' => ActivityLogMiddleware::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

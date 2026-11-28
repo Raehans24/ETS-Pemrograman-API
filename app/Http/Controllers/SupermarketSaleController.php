@@ -7,68 +7,66 @@ use Illuminate\Http\Request;
 
 class SupermarketSaleController extends Controller
 {
-    private function checkPort(Request $request)
-    {
-        if ($request->getPort() != 3111) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Akses ditolak!',
-                'current_port' => $request->getPort()
-            ], 403);
-        }
-        return null;
-    }
-
     public function index()
     {
-        // Mengambil data supermarket (15 data per halaman agar ringan)
         $sales = SupermarketSale::paginate(15);
 
         return response()->json([
             'status' => 'success',
             'message' => 'Data transaksi supermarket berhasil diambil',
-            'data' => $sales
+            'data' => $sales,
         ], 200);
     }
-    
+
+    public function show(int $id)
+    {
+        $sale = SupermarketSale::find($id);
+
+        if (!$sale) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Data transaksi tidak ditemukan',
+            ], 404);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Detail transaksi berhasil diambil',
+            'data' => $sale,
+        ], 200);
+    }
+
     public function search(Request $request)
     {
-        if ($error = $this->checkPort($request)) return $error;
-
         $query = SupermarketSale::query();
 
-        // Filter berdasarkan description dari payload JSON
         if ($request->filled('description')) {
             $query->where('description', 'like', '%' . $request->input('description') . '%');
         }
 
-        // Filter berdasarkan country dari payload JSON
         if ($request->filled('country')) {
             $query->where('country', 'like', '%' . $request->input('country') . '%');
         }
 
-        // Filter berdasarkan price range dari payload JSON
         if ($request->filled('min_price')) {
             $query->where('price', '>=', $request->input('min_price'));
         }
+
         if ($request->filled('max_price')) {
             $query->where('price', '<=', $request->input('max_price'));
         }
 
-        // Eksekusi dengan pagination
         $sales = $query->paginate(15);
 
         return response()->json([
             'status' => 'success',
             'message' => 'Data hasil pencarian payload berhasil dimuat',
-            'data' => $sales
+            'data' => $sales,
         ], 200);
     }
 
     public function statistics(Request $request)
     {
-        if ($error = $this->checkPort($request)) return $error;
-
         $country = $request->input('country');
 
         $query = SupermarketSale::query();
@@ -77,8 +75,8 @@ class SupermarketSaleController extends Controller
         }
 
         $totalTransactions = $query->count();
-        $averagePrice = $query->avg('price');
-        $totalQuantity = $query->sum('quantity');
+        $averagePrice = $query->avg('price') ?? 0;
+        $totalQuantity = $query->sum('quantity') ?? 0;
 
         return response()->json([
             'status' => 'success',
@@ -86,17 +84,14 @@ class SupermarketSaleController extends Controller
             'filter_country' => $country ?? 'Semua Negara',
             'statistics' => [
                 'total_transactions' => $totalTransactions,
-                'average_price' => round($averagePrice, 2),
-                'total_quantity_sold' => $totalQuantity
-            ]
+                'average_price' => round((float) $averagePrice, 2),
+                'total_quantity_sold' => (int) $totalQuantity,
+            ],
         ], 200);
     }
 
     public function store(Request $request)
     {
-        if ($error = $this->checkPort($request)) return $error;
-
-        // Validasi input payload
         $validated = $request->validate([
             'invoice' => 'required|string',
             'stock_code' => 'required|string',
@@ -113,7 +108,57 @@ class SupermarketSaleController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => 'Data transaksi baru berhasil ditambahkan',
-            'data' => $sale
+            'data' => $sale,
         ], 201);
+    }
+
+    public function update(Request $request, int $id)
+    {
+        $sale = SupermarketSale::find($id);
+
+        if (!$sale) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Data transaksi tidak ditemukan',
+            ], 404);
+        }
+
+        $validated = $request->validate([
+            'invoice' => 'sometimes|required|string',
+            'stock_code' => 'sometimes|required|string',
+            'description' => 'sometimes|nullable|string',
+            'quantity' => 'sometimes|required|integer',
+            'invoice_date' => 'sometimes|required|date',
+            'price' => 'sometimes|required|numeric',
+            'customer_id' => 'sometimes|nullable|string',
+            'country' => 'sometimes|required|string',
+        ]);
+
+        $sale->update($validated);
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Data transaksi berhasil diperbarui',
+            'data' => $sale->fresh(),
+        ], 200);
+    }
+
+    public function destroy(int $id)
+    {
+        $sale = SupermarketSale::find($id);
+
+        if (!$sale) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Data transaksi tidak ditemukan',
+            ], 404);
+        }
+
+        $sale->delete();
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Data transaksi berhasil dihapus',
+        ], 200);
     }
 }

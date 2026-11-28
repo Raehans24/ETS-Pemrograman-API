@@ -2,11 +2,13 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Role;
+use App\Models\User;
 use Closure;
-use Illuminate\Http\Request;
-use Symfony\Component\HttpFoundation\Response;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 class JwtMiddleware
 {
@@ -14,30 +16,49 @@ class JwtMiddleware
     {
         $header = $request->header('Authorization');
 
-        // Cek header dan formatnya
-        if(!$header || !str_starts_with($header, 'Bearer ')){
+        if (!$header || !str_starts_with($header, 'Bearer ')) {
             return response()->json([
                 'status' => 'error',
-                'message' => 'Akses ditolak! Token JWT tidak ditemukan pada header'
+                'message' => 'Akses ditolak! Token JWT tidak ditemukan pada header.',
             ], 401);
         }
 
-        // Ambil token dari string Bearer
-        $token = str_replace('Bearer ', '', $header);
-        $secretKey = env('JWT_SECRET', 'super_secret_key_jwt_supermarket_2026_!@#');
+        $token = substr($header, 7);
+        $secretKey = (string) config('jwt.secret');
 
         try {
-            // Decode dan validasi signature juga masa berlaku token
             $decoded = JWT::decode($token, new Key($secretKey, 'HS256'));
+            $payload = (array) $decoded;
+            $data = isset($payload['data']) ? (array) $payload['data'] : [];
 
-            // Simpan Payload ke request kalau perlu data user/client di controller
-            $request->merge(['jwt_payload'=> (array) $decoded]);
+            $userId = $payload['sub'] ?? ($data['user_id'] ?? null);
+            $user = $userId ? User::with('role')->find($userId) : null;
+
+            if (!$user || !$user->is_active) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Akses ditolak! Akun tidak ditemukan atau tidak aktif.',
+                ], 401);
+            }
+
+            $roleName = $user->roleName();
+            if (!in_array($roleName, [Role::KASIR, Role::ADMIN], true)) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Akses ditolak! Role akun tidak valid untuk JWT.',
+                ], 403);
+            }
+
+            $request->setUserResolver(fn () => $user);
+            $request->attributes->set('auth_role', $roleName);
+            $request->merge(['jwt_payload' => $payload]);
         } catch (\Exception $e) {
-            return response ()->json([
+            return response()->json([
                 'status' => 'error',
-                'message' => 'Akses ditolak! Token JWT tidak valid atau kadalwarsa' . $e->getMessage()
+                'message' => 'Akses ditolak! Token JWT tidak valid atau kadaluarsa: ' . $e->getMessage(),
             ], 401);
         }
+
         return $next($request);
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Role;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -12,44 +13,41 @@ class ApiKeyMiddleware
     {
         $apiKey = $request->header('X-API-KEY');
 
-        // Validasi header 
-        if(!$apiKey){
+        if (!$apiKey) {
             return response()->json([
                 'status' => 'error',
-                'message'=> 'Akses ditolak! Header tidak ditemukan'
+                'message' => 'Akses ditolak! Header X-API-KEY tidak ditemukan.',
             ], 401);
         }
 
-        // Validasi prefix
-        if(!str_starts_with($apiKey, 'sk_live_')){
+        if (!str_starts_with($apiKey, 'sk_live_')) {
             return response()->json([
                 'status' => 'error',
-                'message'=> 'Akses ditolak! Prefix tidak valid'
+                'message' => 'Akses ditolak! Prefix API Key tidak valid.',
             ], 401);
         }
 
-        // Parsing struktur API Key untuk validasi checksum
         $parts = explode('_', str_replace('sk_live_', '', $apiKey));
-        if(count($parts) !== 2){
+        if (count($parts) !== 2) {
             return response()->json([
                 'status' => 'error',
-                'message' => 'Akses ditolak! Struktur API Key tidak valid'
+                'message' => 'Akses ditolak! Struktur API Key tidak valid.',
             ], 401);
         }
 
-        $randomBytes = $parts[0];
-        $providedChecksum = $parts[1];
-        $secretKey = env('JWT_SECRET', 'super_secret_key_jwt_supermarket_2026_!@#');
-
-        // HItung ulang checksum HMAC untuk validasi
+        [$randomBytes, $providedChecksum] = $parts;
+        $secretKey = (string) config('jwt.secret');
         $expectedChecksum = substr(hash_hmac('sha256', $randomBytes, $secretKey), 0, 8);
 
-        if(!hash_equals($expectedChecksum, $providedChecksum)){
+        if (!hash_equals($expectedChecksum, $providedChecksum)) {
             return response()->json([
                 'status' => 'error',
-                'message' => 'Akses ditolak! API Key tidak valid'
+                'message' => 'Akses ditolak! API Key tidak valid.',
             ], 401);
         }
+
+        $request->attributes->set('auth_role', Role::GUEST);
+        $request->attributes->set('api_key_hash', hash('sha256', $apiKey));
 
         return $next($request);
     }

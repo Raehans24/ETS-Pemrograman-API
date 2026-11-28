@@ -1,25 +1,41 @@
 <?php
 
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\AdminUserController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\SupermarketSaleController;
+use Illuminate\Support\Facades\Route;
 
-Route::prefix('sales')->group(function(){
-    
-    Route::post('/auth/token', [AuthController::class, 'generateCredentials']);
-    
-    
-    Route::middleware(['api.key'])->group(function(){
-    // Endpoint GET
-    Route::get('/',[SupermarketSaleController::class, 'index']);
+Route::middleware(['port.3111'])->group(function () {
+    Route::prefix('sales')->group(function () {
+        // Basic Auth (kasir / admin) untuk generate API Key & JWT Token
+        Route::post('/auth/token', [AuthController::class, 'generateCredentials'])->name('auth.token');
+
+        // Endpoint GET (Role Guest via API Key + Rate Limit per API Key)
+        Route::middleware(['api.key', 'throttle:api-key-get', 'role:guest'])->group(function () {
+            Route::get('/', [SupermarketSaleController::class, 'index'])->name('sales.index');
+            Route::get('/{id}', [SupermarketSaleController::class, 'show'])->whereNumber('id')->name('sales.show');
+        });
+
+        // Endpoint Kasir & Admin (JWT Auth + Activity Log)
+        Route::middleware(['jwt.auth', 'role:kasir,admin', 'activity.log'])->group(function () {
+            Route::post('/search', [SupermarketSaleController::class, 'search'])->name('sales.search');
+            Route::post('/store', [SupermarketSaleController::class, 'store'])->name('sales.store');
+            Route::post('/statistics', [SupermarketSaleController::class, 'statistics'])->name('sales.statistics');
+        });
+
+        // Endpoint Manipulasi Data Khusus Admin (JWT Auth + Activity Log)
+        Route::middleware(['jwt.auth', 'role:admin', 'activity.log'])->group(function () {
+            Route::put('/{id}', [SupermarketSaleController::class, 'update'])->whereNumber('id')->name('sales.update');
+            Route::patch('/{id}', [SupermarketSaleController::class, 'update'])->whereNumber('id')->name('sales.patch');
+            Route::delete('/{id}', [SupermarketSaleController::class, 'destroy'])->whereNumber('id')->name('sales.destroy');
+        });
     });
 
-    Route::middleware(['jwt.auth'])->group(function(){
-    // Endpoint POST
-    Route::post('/search', [SupermarketSaleController::class, 'search']);
-    Route::post('/store', [SupermarketSaleController::class, 'store']);
-    Route::post('/statistics', [SupermarketSaleController::class, 'statistics']);
+    // Endpoint Manajemen User Kasir & Audit Log Khusus Admin
+    Route::prefix('admin')->middleware(['jwt.auth', 'role:admin', 'activity.log'])->group(function () {
+        Route::get('/users', [AdminUserController::class, 'index'])->name('admin.users.index');
+        Route::post('/users', [AdminUserController::class, 'store'])->name('admin.users.store');
+        Route::patch('/users/{id}/status', [AdminUserController::class, 'toggleStatus'])->whereNumber('id')->name('admin.users.status');
+        Route::get('/logs', [AdminUserController::class, 'logs'])->name('admin.logs.index');
     });
-    
 });
