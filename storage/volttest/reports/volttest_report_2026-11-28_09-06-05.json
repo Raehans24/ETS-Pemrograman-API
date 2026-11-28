@@ -1,0 +1,34 @@
+{
+    "timestamp": "2026-11-28 09:06:05",
+    "metadata": {
+        "generator": "VoltTest Windows Fallback Engine (curl_multi)",
+        "scenario_name": "GET Sales List",
+        "virtual_users": 10,
+        "duration_requested": "1s"
+    },
+    "summary": {
+        "duration": "10.01s",
+        "total_requests": 10,
+        "success_rate": 60,
+        "requests_per_second": 1,
+        "success_requests": 6,
+        "failed_requests": 4
+    },
+    "response_times": {
+        "min": "1483.06ms",
+        "max": "10001.42ms",
+        "avg": "7113.5ms",
+        "median": "7411.89ms",
+        "p95": "10001.42ms",
+        "p99": "10001.42ms"
+    },
+    "metrics": {
+        "status_codes": {
+            "200": 6,
+            "CONN_ERR": 4
+        },
+        "errors": {
+            "HTTP 0 (expected 200) on GET Sales List": 4
+        }
+    }
+}

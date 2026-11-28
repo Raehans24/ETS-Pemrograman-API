@@ -1,0 +1,31 @@
+{
+    "timestamp": "2026-11-28 09:32:06",
+    "metadata": {
+        "generator": "VoltTest Windows Fallback Engine (curl_multi)",
+        "scenario_name": "Test scenario",
+        "virtual_users": 5,
+        "duration_requested": "5s"
+    },
+    "summary": {
+        "duration": "5.34s",
+        "total_requests": 10,
+        "success_rate": 100,
+        "requests_per_second": 1.87,
+        "success_requests": 10,
+        "failed_requests": 0
+    },
+    "response_times": {
+        "min": "2474.23ms",
+        "max": "2834ms",
+        "avg": "2651.54ms",
+        "median": "2488.99ms",
+        "p95": "2834ms",
+        "p99": "2834ms"
+    },
+    "metrics": {
+        "status_codes": {
+            "200": 10
+        },
+        "errors": []
+    }
+}
