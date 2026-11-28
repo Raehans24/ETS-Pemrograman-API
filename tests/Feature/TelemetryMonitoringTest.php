@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\ApiCredential;
 use App\Models\Role;
 use App\Models\TelemetryLog;
 use App\Models\User;
+use App\Services\CredentialService;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -92,5 +94,35 @@ class TelemetryMonitoringTest extends TestCase
         $this->deleteJson('http://localhost:3111/api/admin/telemetry/clear', [], [
             'Authorization' => 'Bearer ' . $adminAuth['jwt_token'],
         ])->assertStatus(200);
+    }
+
+    public function test_web_admin_routes_do_not_collide_with_api_jwt_routes(): void
+    {
+        $this->assertStringNotContainsString('/api/', route('admin.telemetry.clear'));
+        $this->assertStringNotContainsString('/api/', route('admin.users.store'));
+        $this->assertStringNotContainsString('/api/', route('admin.credentials.revoke', 1));
+
+        // Seed 1 telemetry log and 1 credential
+        $this->postJson('http://localhost:3111/api/sales/auth/guest-key')->assertStatus(200);
+        $cred = ApiCredential::firstOrFail();
+
+        $this->actingAs($this->admin)
+            ->delete(route('admin.telemetry.clear'))
+            ->assertRedirect();
+        $this->assertSame(0, TelemetryLog::count());
+
+        $this->actingAs($this->admin)
+            ->post(route('admin.users.store'), [
+                'name' => 'Kasir Web',
+                'email' => 'kasir-web@test.local',
+                'password' => 'password123',
+            ])
+            ->assertRedirect();
+        $this->assertDatabaseHas('users', ['email' => 'kasir-web@test.local']);
+
+        $this->actingAs($this->admin)
+            ->patch(route('admin.credentials.revoke', $cred->id))
+            ->assertRedirect();
+        $this->assertDatabaseHas('api_credentials', ['id' => $cred->id, 'is_active' => false]);
     }
 }

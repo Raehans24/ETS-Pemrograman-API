@@ -6,7 +6,7 @@ use App\Http\Controllers\SupermarketSaleController;
 use App\Http\Controllers\TelemetryController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['otel', 'port.3111'])->group(function () {
+Route::name('api.')->middleware(['otel', 'port.3111'])->group(function () {
     Route::prefix('sales')->group(function () {
         // Basic Auth (kasir / admin) untuk generate API Key & JWT Token
         Route::post('/auth/token', [AuthController::class, 'generateCredentials'])->name('auth.token');

@@ -134,3 +134,10 @@ File ini mencatat seluruh perubahan yang dilakukan oleh AI pada repository **sup
 - **Modified** `README.md` — Diperbarui dengan dokumentasi lengkap project Supermarket API.
 - **Created** `VOLTEST_MONITORING_GUIDE.md` — Panduan load testing dengan VolTest dan penjelasan sistem monitoring API.
 - **Created** `tests/Feature/TelemetryMonitoringTest.php` — Pengujian 4 Golden Signals, header `X-Trace-Id`, dan otorisasi endpoint telemetri admin.
+
+
+---
+
+## [2026-11-28] Perbaikan Bentrok Nama Route Web vs API
+- **Modified** `routes/api.php` — Membungkus seluruh route API dengan `Route::name('api.')` agar tidak menimpa nama route Web (`admin.telemetry.clear`, `admin.users.store`, `admin.credentials.revoke`).
+- **Modified** `tests/Feature/TelemetryMonitoringTest.php` — Menambahkan `test_web_admin_routes_do_not_collide_with_api_jwt_routes` untuk memastikan seluruh aksi web Admin berjalan dengan Session Auth.
