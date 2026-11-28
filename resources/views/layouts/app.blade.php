@@ -64,7 +64,7 @@
     </main>
 
     <footer class="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-500">
-        Supermarket API &bull; Port API: 3111 &bull; Stateful API Key &amp; JWT
+        Supermarket API &bull; Stateful API Key &amp; JWT &bull; OpenTelemetry &amp; VoltTest
     </footer>
 
     <div id="toast" class="fixed bottom-5 right-5 z-50 hidden px-4 py-2.5 rounded-lg bg-slate-900 text-white text-xs font-medium shadow-lg transition"></div>

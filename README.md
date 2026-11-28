@@ -6,8 +6,7 @@ REST API dan Web Dashboard berbasis **Laravel 13** & **PHP 8.3** untuk manajemen
 
 ## Fitur Utama
 
-1. **Pembatasan Port API (`3111`)**: Seluruh endpoint `/api/*` dilindungi oleh `PortRestrictionMiddleware` (`port.3111`).
-2. **Role-Based Access Control (RBAC)**:
+1. **Role-Based Access Control (RBAC)**:
    - **`guest`**: Satu-satunya role yang menggunakan **API Key** (`X-API-KEY`) untuk mengakses endpoint `GET` (dapat men-generate API Key sendiri di Portal Guest atau `/api/sales/auth/guest-key`), dibatasi *rate limit* per API Key.
    - **`kasir`**: Login via **HTTP Basic Auth** (`/api/sales/auth/login`) untuk mendapatkan **JWT Bearer Token** (tanpa API Key), lalu menggunakan **Bearer JWT** untuk `search`, `store`, `statistics`, dan `logout` token miliknya sendiri.
    - **`admin`**: Login via **HTTP Basic Auth** untuk mendapatkan **JWT Bearer Token** (tanpa API Key). Akses penuh CRUD transaksi (`update`, `delete`), membuat & mengelola akun `kasir`, me-revoke kredensial siapa saja, `logout` token siapa saja, melihat `activity_logs` (terintegrasi OpenTelemetry), dan memantau dashboard monitoring. *(Akun admin hanya dibuat langsung dari backend.)*
@@ -19,6 +18,8 @@ REST API dan Web Dashboard berbasis **Laravel 13** & **PHP 8.3** untuk manajemen
    - Portal Guest (`/`), Login (`/login`), Dashboard Kasir (`/kasir/dashboard`), dan Dashboard Admin (`/admin/dashboard`).
 6. **OpenTelemetry API Monitoring (4 Golden Signals)**:
    - Mengukur **Latency**, **Traffic**, **Errors**, dan **Saturation** pada setiap request API serta menyematkan header `X-Trace-Id`.
+7. **VoltTest Load Testing (Admin-Only)**:
+   - Dashboard load testing terintegrasi dengan Scenario Runner, Quick URL Tester, dan Report Viewer. Mendukung Native Go Engine (Linux/WSL2) dan Windows `curl_multi` Fallback Engine.
 
 ---
 
@@ -37,8 +38,9 @@ php artisan db:seed --class=UserSeeder
 # 3. (Jika tabel supermarket_sales sudah berisi data CSV plain text)
 php artisan sales:encrypt-existing
 
-# 4. Jalankan server pada port 3111
-php artisan serve --port=3111
+# 4. Buka melalui Laragon VirtualHost (misal http://supermarket-api.test)
+#    atau jalankan server lokal:
+php artisan serve
 ```
 
 ### Akun Default (Seeder)
@@ -63,14 +65,47 @@ php artisan serve --port=3111
 | `GET/PATCH` | `/api/admin/credentials*` | Bearer JWT (`admin`) | Lihat & revoke API Key / JWT |
 | `GET` | `/api/admin/logs` | Bearer JWT (`admin`) | Audit log (10 data/halaman) |
 | `GET/DELETE` | `/api/admin/telemetry/*` | Bearer JWT (`admin`) | Monitoring 4 Golden Signals |
+| `GET` | `/api/admin/volttest/scenarios` | Bearer JWT (`admin`) | Daftar skenario VoltTest |
+| `GET` | `/api/admin/volttest/reports` | Bearer JWT (`admin`) | Riwayat laporan load test |
+| `POST` | `/api/admin/volttest/run` | Bearer JWT (`admin`) | Jalankan skenario VoltTest |
+| `POST` | `/api/admin/volttest/run-url` | Bearer JWT (`admin`) | Quick URL load test |
 
 ---
 
-## Pengujian & Monitoring VolTest
+## VoltTest Load Testing (Admin-Only)
+
+Fitur **load testing** terintegrasi langsung di Dashboard Admin menggunakan package [`volt-test/laravel-performance-testing`](https://github.com/nicepkg/volttest).
+
+### Akses
+- **Web Dashboard**: Tab **VoltTest Load Test** pada `/admin/dashboard` (session auth, role `admin`).
+- **API**: `GET/POST /api/admin/volttest/*` (Bearer JWT, role `admin`).
+
+### Fitur Dashboard
+| Fitur | Keterangan |
+| :--- | :--- |
+| **Scenario Runner** | Jalankan skenario class-based (`app/VoltTests/*.php`) dengan konfigurasi VU, durasi, dan debug mode |
+| **Generate from Routes** | Auto-generate skenario VoltTest dari route API yang terdaftar |
+| **Quick URL Tester** | Load test ad-hoc ke URL tertentu dengan preset (Guest GET Sales, Kasir Search, Admin Summary) |
+| **Report Viewer** | Lihat detail metrik (RPS, Latency P50/P95/P99, Success Rate, Status Codes, Errors), download JSON, dan hapus laporan |
+
+### Skenario Bawaan
+- `GuestPublicApiVoltTest` — Generate guest API key → GET sales catalog
+- `KasirWorkflowVoltTest` — Login → search → statistics → logout
+- `AdminTelemetryVoltTest` — Login → telemetry summary → logs → logout
+
+### Engine
+- **Native Go Engine**: Tersedia di Linux/WSL2 (memerlukan `ext-pcntl`)
+- **Windows Fallback**: `curl_multi` concurrent engine dengan format laporan JSON identik
+
+> ⚠️ **Catatan**: Jangan menjalankan VoltTest dari `php artisan serve` yang menarget dirinya sendiri (single-thread deadlock). Gunakan Laragon Apache VirtualHost atau instance `php artisan serve` terpisah.
+
+---
+
+## Pengujian
 
 - Jalankan automated feature tests:
   ```powershell
   php artisan test
   ```
-- Panduan lengkap sistem monitoring OpenTelemetry dan cara melakukan load testing dengan **VolTest** tersedia di [VOLTEST_MONITORING_GUIDE.md](VOLTEST_MONITORING_GUIDE.md).
+- Panduan lengkap sistem monitoring OpenTelemetry dan cara melakukan load testing dengan **VoltTest** tersedia di [VOLTEST_MONITORING_GUIDE.md](VOLTEST_MONITORING_GUIDE.md).
 - Catatan seluruh perubahan project terdokumentasi di [logs.md](logs.md).

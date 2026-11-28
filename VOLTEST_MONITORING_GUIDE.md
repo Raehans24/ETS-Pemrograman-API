@@ -89,6 +89,24 @@ Konfigurasikan target pengujian di **VolTest** dengan salah satu skenario beriku
 
 ---
 
+## 3B. Menjalankan VoltTest Langsung dari Dashboard Admin (Admin-Only)
+
+Package resmi `volt-test/laravel-performance-testing` telah terintegrasi di project ini dan **hanya dapat diakses oleh role `admin`**:
+1. Login sebagai **Admin** di `/login`, lalu buka tab **VoltTest Load Test** di `/admin/dashboard`.
+2. **Scenario Runner (`app/VoltTests/`)**:
+   - Tersedia 3 skenario siap pakai:
+     - `GuestPublicApiVoltTest` (Generate Guest Key → `GET /api/sales`)
+     - `KasirWorkflowVoltTest` (Login Basic Auth → `search` → `statistics` → `logout`)
+     - `AdminTelemetryVoltTest` (Login Admin → `telemetry/summary` → `admin/logs` → `logout`)
+   - Anda juga bisa membuat skenario baru otomatis dari route API menggunakan form **Generate Class** (`php artisan volttest:make ... --routes --filter="api/*"`).
+3. **Quick URL Load Test (`--url`)**:
+   - Uji endpoint tunggal beserta method, headers JSON, body JSON, expected status code, virtual users, dan durasi (tersedia tombol Preset cepat).
+4. **Riwayat Laporan JSON (`storage/volttest/reports/*.json`)**:
+   - Semua hasil load test tersimpan sebagai JSON dan bisa dilihat detailnya (RPS, Success Rate, Min/Avg/Median/P95/P99/Max Latency, Status Codes, Errors) atau diunduh langsung.
+   - *Catatan Windows*: Karena package resmi `volt-test` mensyaratkan ekstensi `ext-pcntl` (khusus Linux/WSL2), pada lingkungan Windows (Laragon) dashboard otomatis menggunakan **Windows Fallback Engine (`curl_multi`)** dengan format laporan JSON yang identik. Di Linux/WSL2, engine Go bawaan VoltTest aktif otomatis.
+
+---
+
 ## 4. Cara Membaca Hasil Monitoring
 
 Setelah pengujian di VolTest selesai:

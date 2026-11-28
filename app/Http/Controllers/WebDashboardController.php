@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\CredentialService;
 use App\Services\TelemetryService;
+use App\Services\VoltTestRunnerService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
@@ -152,7 +153,21 @@ class WebDashboardController extends Controller
             ->simplePaginate(10, ['*'], 'trace_page')
             ->withQueryString();
 
-        return view('admin.dashboard', compact('sales', 'users', 'credentials', 'logs', 'telemetrySummary', 'traces'));
+        $voltTestScenarios = VoltTestRunnerService::listScenarios();
+        $voltTestReports = VoltTestRunnerService::listReports();
+        $voltTestNativeSupported = VoltTestRunnerService::isNativeEngineSupported();
+
+        return view('admin.dashboard', compact(
+            'sales',
+            'users',
+            'credentials',
+            'logs',
+            'telemetrySummary',
+            'traces',
+            'voltTestScenarios',
+            'voltTestReports',
+            'voltTestNativeSupported'
+        ));
     }
 
     public function clearTelemetryWeb(Request $request)

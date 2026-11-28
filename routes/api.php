@@ -1,12 +1,13 @@
 <?php
 
 use App\Http\Controllers\AdminUserController;
+use App\Http\Controllers\AdminVoltTestController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\SupermarketSaleController;
 use App\Http\Controllers\TelemetryController;
 use Illuminate\Support\Facades\Route;
 
-Route::name('api.')->middleware(['otel', 'port.3111'])->group(function () {
+Route::name('api.')->middleware(['otel'])->group(function () {
     Route::prefix('sales')->group(function () {
         // Basic Auth (kasir / admin) untuk login & generate JWT Bearer Token
         Route::post('/auth/login', [AuthController::class, 'login'])->name('auth.login');
@@ -59,5 +60,11 @@ Route::name('api.')->middleware(['otel', 'port.3111'])->group(function () {
         Route::get('/telemetry/summary', [TelemetryController::class, 'summary'])->name('admin.telemetry.summary');
         Route::get('/telemetry/traces', [TelemetryController::class, 'traces'])->name('admin.telemetry.traces');
         Route::delete('/telemetry/clear', [TelemetryController::class, 'clear'])->name('admin.telemetry.clear');
+
+        // Endpoint VoltTest (Admin Only)
+        Route::get('/volttest/scenarios', [AdminVoltTestController::class, 'apiScenarios'])->name('admin.volttest.scenarios');
+        Route::get('/volttest/reports', [AdminVoltTestController::class, 'apiReports'])->name('admin.volttest.reports');
+        Route::post('/volttest/run', [AdminVoltTestController::class, 'runScenario'])->name('admin.volttest.run');
+        Route::post('/volttest/run-url', [AdminVoltTestController::class, 'runQuickUrl'])->name('admin.volttest.run_url');
     });
 });

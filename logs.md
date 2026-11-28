@@ -154,3 +154,17 @@ File ini mencatat seluruh perubahan yang dilakukan oleh AI pada repository **sup
 - **Modified** `README.md`, `VOLTEST_MONITORING_GUIDE.md`, `tests/Feature/SupermarketApiTest.php`, `tests/Feature/TelemetryMonitoringTest.php` — Memperbarui dokumentasi dan test suite untuk endpoint `/auth/login`, `/auth/logout`, JWT-only bagi kasir/admin, serta `trace_id` pada `activity_logs`.
 - **Modified** `resources/views/admin/partials/sales-tab.blade.php`, `resources/views/kasir/dashboard.blade.php`, `resources/views/admin/partials/edit-modal.blade.php`, `resources/views/kasir/partials/view-modal.blade.php` — Memperbaiki *quoting* JSON pada tombol Edit/Lihat menggunakan atribut `data-sale` + `JSON.parse(this.dataset.sale)` agar karakter tanda kutip tunggal pada deskripsi produk tidak memecah modal, serta menambah klik *backdrop* untuk menutup modal.
 - **Modified** `routes/web.php` — Menambahkan middleware `otel` pada seluruh route web (kecuali `admin.telemetry.clear` agar reset telemetri tetap mengosongkan `telemetry_logs`) sehingga traffic web & `activity_logs` web juga tercatat di OpenTelemetry.
+
+## 2026-11-28 — Integrasi VoltTest (Admin-Only) & Dashboard Load Testing
+- **Installed** `volt-test/laravel-performance-testing` (v1.3.3) & `volt-test/php-sdk` (v1.2.2) dengan `--ignore-platform-req=ext-pcntl`, serta publish `config/volttest.php` (`base_url` diset ke `http://127.0.0.1:3111`).
+- **Created** `app/VoltTests/GuestPublicApiVoltTest.php`, `app/VoltTests/KasirWorkflowVoltTest.php`, `app/VoltTests/AdminTelemetryVoltTest.php` — 3 skenario `VoltTestCase` siap pakai untuk seluruh alur auth & endpoint API.
+- **Created** `app/Services/VoltTestRunnerService.php` & `app/Http/Controllers/AdminVoltTestController.php` — Mengelola eksekusi VoltTest (Native Go Engine di Linux/WSL2 dan `curl_multi` Fallback Engine di Windows dengan output JSON identik di `storage/volttest/reports/`), generate skenario dari routes, serta download/hapus laporan.
+- **Modified** `routes/web.php`, `routes/api.php`, `app/Http/Controllers/WebDashboardController.php`, `resources/views/admin/dashboard.blade.php`, dan **Created** `resources/views/admin/partials/volttest-tab.blade.php` + `resources/views/admin/partials/volttest-report-modal.blade.php` — Menambahkan tab **VoltTest Load Test** khusus Admin (Scenario Runner, Generator dari Routes, Quick URL Tester dengan preset, dan Report Viewer modal).
+- **Created** `tests/Feature/VoltTestAdminTest.php` & **Modified** `VOLTEST_MONITORING_GUIDE.md`.
+
+
+## 2026-11-28 — Penghapusan Pembatasan Port (`port.3111`)
+- **Deleted** `app/Http/Middleware/PortRestrictionMiddleware.php` — Menghapus pembatasan port `3111` agar API dapat langsung diakses melalui Laragon VirtualHost (`http://supermarket-api.test`) maupun port default tanpa deadlock saat menjalankan VoltTest dari Dashboard Admin.
+- **Modified** `bootstrap/app.php`, `routes/api.php`, `config/jwt.php` — Menghapus alias `port.3111`, middleware pada grup route API, dan key konfigurasi `allowed_port`.
+- **Modified** `config/volttest.php`, `app/Services/VoltTestRunnerService.php`, `resources/views/admin/partials/volttest-tab.blade.php` — Mengarahkan default Base URL & preset VoltTest ke `url('/')` / `APP_URL`.
+- **Modified** `resources/views/layouts/app.blade.php`, `resources/views/portal.blade.php`, `tests/Feature/SupermarketApiTest.php`, `README.md` — Menghapus label/test port `3111`.

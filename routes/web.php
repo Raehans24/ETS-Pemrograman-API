@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AdminVoltTestController;
 use App\Http\Controllers\WebDashboardController;
 use Illuminate\Support\Facades\Route;
 
@@ -28,6 +29,13 @@ Route::middleware('otel')->group(function () {
         Route::post('/users', [WebDashboardController::class, 'storeKasirWeb'])->name('admin.users.store');
         Route::patch('/users/{id}/toggle', [WebDashboardController::class, 'toggleKasirWeb'])->name('admin.users.toggle');
         Route::patch('/credentials/{id}/revoke', [WebDashboardController::class, 'revokeCredentialWeb'])->name('admin.credentials.revoke');
+
+        // VoltTest Load Testing (Admin Only)
+        Route::post('/volttest/run', [AdminVoltTestController::class, 'runScenario'])->name('admin.volttest.run');
+        Route::post('/volttest/run-url', [AdminVoltTestController::class, 'runQuickUrl'])->name('admin.volttest.run_url');
+        Route::post('/volttest/generate', [AdminVoltTestController::class, 'generateFromRoutes'])->name('admin.volttest.generate');
+        Route::get('/volttest/reports/{filename}', [AdminVoltTestController::class, 'downloadReport'])->name('admin.volttest.download');
+        Route::delete('/volttest/reports/{filename}', [AdminVoltTestController::class, 'destroyReport'])->name('admin.volttest.destroy');
     });
 });
 

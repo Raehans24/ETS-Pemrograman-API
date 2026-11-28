@@ -9,7 +9,7 @@
             <div>
                 <h1 class="text-2xl font-bold text-slate-900">Portal Publik Supermarket API</h1>
                 <p class="text-sm text-slate-600 mt-1">
-                    Role <span class="font-semibold text-indigo-600">Guest</span> mengakses endpoint <code>GET</code> menggunakan header <code>X-API-KEY</code> di port <code>3111</code>.
+                    Role <span class="font-semibold text-indigo-600">Guest</span> mengakses endpoint <code>GET</code> menggunakan header <code>X-API-KEY</code>.
                 </p>
             </div>
             <form method="POST" action="{{ route('guest.api_key') }}">
@@ -19,7 +19,6 @@
         </div>
 
         <div class="mt-4 flex flex-wrap gap-2">
-            <x-ui.badge color="slate">Port API: 3111</x-ui.badge>
             <x-ui.badge color="amber">Rate Limit: {{ config('jwt.api_key_rate_limit', 60) }}/menit</x-ui.badge>
             <x-ui.badge color="indigo">Expiry: 1 Jam</x-ui.badge>
             <x-ui.badge color="emerald">Enkripsi Aktif</x-ui.badge>

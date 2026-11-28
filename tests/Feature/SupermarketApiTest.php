@@ -66,15 +66,6 @@ class SupermarketApiTest extends TestCase
         return $response->json('credentials');
     }
 
-    public function test_all_api_endpoints_require_port_3111(): void
-    {
-        $this->postJson('http://localhost:8000/api/sales/auth/login')
-            ->assertStatus(403);
-
-        $this->getJson('http://localhost:8000/api/sales')
-            ->assertStatus(403);
-    }
-
     public function test_basic_auth_login_generates_jwt_only_and_logs_activity_with_trace(): void
     {
         $this->postJson('http://localhost:3111/api/sales/auth/login')

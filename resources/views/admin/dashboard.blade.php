@@ -23,6 +23,7 @@
         'credentials' => 'API Key & JWT',
         'logs' => 'Activity Logs',
         'monitoring' => 'Monitoring (4 Golden Signals)',
+        'volttest' => 'VoltTest Load Test',
     ]" />
 
     @include('admin.partials.sales-tab')
@@ -30,6 +31,7 @@
     @include('admin.partials.credentials-tab')
     @include('admin.partials.logs-tab')
     @include('admin.partials.monitoring-tab')
+    @include('admin.partials.volttest-tab')
 </div>
 
 @include('admin.partials.edit-modal')
