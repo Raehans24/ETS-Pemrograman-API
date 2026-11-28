@@ -16,6 +16,10 @@ class ActivityLog extends Model
         'method',
         'endpoint',
         'ip_address',
+        'trace_id',
+        'span_id',
+        'status_code',
+        'latency_ms',
         'details',
         'created_at',
     ];
@@ -23,6 +27,8 @@ class ActivityLog extends Model
     protected function casts(): array
     {
         return [
+            'status_code' => 'integer',
+            'latency_ms' => 'float',
             'details' => 'encrypted:array',
             'created_at' => 'datetime',
         ];

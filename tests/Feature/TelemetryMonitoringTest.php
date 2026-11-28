@@ -62,11 +62,11 @@ class TelemetryMonitoringTest extends TestCase
 
     public function test_only_admin_can_access_telemetry_summary_traces_and_clear(): void
     {
-        $kasirAuth = $this->postJson('http://localhost:3111/api/sales/auth/token', [], [
+        $kasirAuth = $this->postJson('http://localhost:3111/api/sales/auth/login', [], [
             'Authorization' => 'Basic ' . base64_encode($this->kasir->email . ':password123'),
         ])->json('credentials');
 
-        $adminAuth = $this->postJson('http://localhost:3111/api/sales/auth/token', [], [
+        $adminAuth = $this->postJson('http://localhost:3111/api/sales/auth/login', [], [
             'Authorization' => 'Basic ' . base64_encode($this->admin->email . ':password123'),
         ])->json('credentials');
 

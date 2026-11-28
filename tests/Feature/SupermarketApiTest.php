@@ -52,7 +52,15 @@ class SupermarketApiTest extends TestCase
 
     private function issueCredentials(User $user): array
     {
-        $response = $this->postJson('http://localhost:3111/api/sales/auth/token', [], $this->basicAuthHeader($user->email, 'password123'));
+        $response = $this->postJson('http://localhost:3111/api/sales/auth/login', [], $this->basicAuthHeader($user->email, 'password123'));
+        $response->assertStatus(200);
+
+        return $response->json('credentials');
+    }
+
+    private function issueGuestKey(): array
+    {
+        $response = $this->postJson('http://localhost:3111/api/sales/auth/guest-key');
         $response->assertStatus(200);
 
         return $response->json('credentials');
@@ -60,41 +68,46 @@ class SupermarketApiTest extends TestCase
 
     public function test_all_api_endpoints_require_port_3111(): void
     {
-        $this->postJson('http://localhost:8000/api/sales/auth/token')
+        $this->postJson('http://localhost:8000/api/sales/auth/login')
             ->assertStatus(403);
 
         $this->getJson('http://localhost:8000/api/sales')
             ->assertStatus(403);
     }
 
-    public function test_basic_auth_generates_credentials_and_logs_activity(): void
+    public function test_basic_auth_login_generates_jwt_only_and_logs_activity_with_trace(): void
     {
-        $this->postJson('http://localhost:3111/api/sales/auth/token')
+        $this->postJson('http://localhost:3111/api/sales/auth/login')
             ->assertStatus(401);
 
         $response = $this->postJson(
-            'http://localhost:3111/api/sales/auth/token',
+            'http://localhost:3111/api/sales/auth/login',
             [],
             $this->basicAuthHeader($this->kasir->email, 'password123')
         );
 
         $response->assertStatus(200)
+            ->assertHeader('X-Trace-Id')
             ->assertJsonStructure([
                 'status',
                 'user' => ['id', 'name', 'email', 'role'],
-                'credentials' => ['api_key', 'jwt_token', 'expires_in'],
+                'credentials' => ['jwt_token', 'expires_in', 'jwt_expires_at'],
             ]);
+
+        $this->assertArrayNotHasKey('api_key', $response->json('credentials'));
+
+        $traceId = $response->headers->get('X-Trace-Id');
 
         $this->assertDatabaseHas('activity_logs', [
             'user_id' => $this->kasir->id,
             'role' => Role::KASIR,
-            'action' => 'generate_credentials',
+            'action' => 'login',
+            'trace_id' => $traceId,
         ]);
 
-        $this->assertDatabaseHas('api_credentials', [
+        $this->assertDatabaseMissing('api_credentials', [
             'user_id' => $this->kasir->id,
             'type' => ApiCredential::TYPE_API_KEY,
-            'is_active' => true,
         ]);
 
         $this->assertDatabaseHas('api_credentials', [
@@ -119,19 +132,20 @@ class SupermarketApiTest extends TestCase
             'country' => 'Indonesia',
         ]);
 
-        $creds1 = $this->issueCredentials($this->kasir);
-        $creds2 = $this->issueCredentials($this->kasir);
+        $guest1 = $this->issueGuestKey();
+        $guest2 = $this->issueGuestKey();
+        $guestKeyGenLogs = ActivityLog::where('role', Role::GUEST)->count();
 
         // Key 1: 2 allowed requests, 3rd returns 429
-        $this->getJson('http://localhost:3111/api/sales', ['X-API-KEY' => $creds1['api_key']])->assertStatus(200);
-        $this->getJson('http://localhost:3111/api/sales', ['X-API-KEY' => $creds1['api_key']])->assertStatus(200);
-        $this->getJson('http://localhost:3111/api/sales', ['X-API-KEY' => $creds1['api_key']])->assertStatus(429);
+        $this->getJson('http://localhost:3111/api/sales', ['X-API-KEY' => $guest1['api_key']])->assertStatus(200);
+        $this->getJson('http://localhost:3111/api/sales', ['X-API-KEY' => $guest1['api_key']])->assertStatus(200);
+        $this->getJson('http://localhost:3111/api/sales', ['X-API-KEY' => $guest1['api_key']])->assertStatus(429);
 
         // Key 2 still has its own quota
-        $this->getJson('http://localhost:3111/api/sales', ['X-API-KEY' => $creds2['api_key']])->assertStatus(200);
+        $this->getJson('http://localhost:3111/api/sales', ['X-API-KEY' => $guest2['api_key']])->assertStatus(200);
 
-        // Guest activity must not be logged
-        $this->assertSame(0, ActivityLog::where('role', Role::GUEST)->count());
+        // Guest GET activity must not be logged (count stays at key-generation count)
+        $this->assertSame($guestKeyGenLogs, ActivityLog::where('role', Role::GUEST)->count());
     }
 
     public function test_rbac_kasir_and_admin_permissions(): void
@@ -239,14 +253,15 @@ class SupermarketApiTest extends TestCase
 
     public function test_api_credential_expiry_and_admin_revoke(): void
     {
+        $guestCreds = $this->issueGuestKey();
         $kasirCreds = $this->issueCredentials($this->kasir);
         $adminCreds = $this->issueCredentials($this->admin);
 
-        // Expire API key manually in DB
-        $apiKeyRecord = ApiCredential::where('token_hash', hash('sha256', $kasirCreds['api_key']))->firstOrFail();
+        // Expire guest API key manually in DB
+        $apiKeyRecord = ApiCredential::where('token_hash', hash('sha256', $guestCreds['api_key']))->firstOrFail();
         $apiKeyRecord->update(['expires_at' => now()->subMinute()]);
 
-        $this->getJson('http://localhost:3111/api/sales', ['X-API-KEY' => $kasirCreds['api_key']])
+        $this->getJson('http://localhost:3111/api/sales', ['X-API-KEY' => $guestCreds['api_key']])
             ->assertStatus(401);
 
         // Admin lists credentials and revokes kasir JWT
@@ -261,6 +276,44 @@ class SupermarketApiTest extends TestCase
 
         $this->postJson('http://localhost:3111/api/sales/statistics', [], [
             'Authorization' => 'Bearer ' . $kasirCreds['jwt_token'],
+        ])->assertStatus(401);
+    }
+
+    public function test_logout_endpoint_rbac_for_kasir_and_admin(): void
+    {
+        $kasirToken1 = $this->issueCredentials($this->kasir)['jwt_token'];
+        $kasirToken2 = $this->issueCredentials($this->kasir)['jwt_token'];
+        $adminToken  = $this->issueCredentials($this->admin)['jwt_token'];
+
+        $kasirCred2 = ApiCredential::where('token_hash', hash('sha256', $kasirToken2))->firstOrFail();
+        $adminCred  = ApiCredential::where('token_hash', hash('sha256', $adminToken))->firstOrFail();
+
+        // Kasir cannot logout another user's credential or use user_id
+        $this->postJson('http://localhost:3111/api/sales/auth/logout', [
+            'credential_id' => $adminCred->id,
+        ], ['Authorization' => 'Bearer ' . $kasirToken1])->assertStatus(403);
+
+        $this->postJson('http://localhost:3111/api/sales/auth/logout', [
+            'user_id' => $this->admin->id,
+        ], ['Authorization' => 'Bearer ' . $kasirToken1])->assertStatus(403);
+
+        // Kasir can logout their own current token
+        $this->postJson('http://localhost:3111/api/sales/auth/logout', [], [
+            'Authorization' => 'Bearer ' . $kasirToken1,
+        ])->assertStatus(200);
+
+        // Revoked kasirToken1 is now rejected
+        $this->postJson('http://localhost:3111/api/sales/statistics', [], [
+            'Authorization' => 'Bearer ' . $kasirToken1,
+        ])->assertStatus(401);
+
+        // Admin can logout kasir's remaining token via credential_id
+        $this->postJson('http://localhost:3111/api/sales/auth/logout', [
+            'credential_id' => $kasirCred2->id,
+        ], ['Authorization' => 'Bearer ' . $adminToken])->assertStatus(200);
+
+        $this->postJson('http://localhost:3111/api/sales/statistics', [], [
+            'Authorization' => 'Bearer ' . $kasirToken2,
         ])->assertStatus(401);
     }
 
@@ -300,41 +353,42 @@ class SupermarketApiTest extends TestCase
     {
         config(['jwt.api_key_rate_limit' => 2]);
 
-        $creds = $this->issueCredentials($this->kasir);
-        $this->assertSame(3600, $creds['expires_in']);
-        $this->assertSame(3600, $creds['api_key_expires_in']);
+        $guestCreds = $this->issueGuestKey();
+        $kasirCreds = $this->issueCredentials($this->kasir);
+        $this->assertSame(3600, $kasirCreds['expires_in']);
+        $this->assertSame(3600, $guestCreds['api_key_expires_in']);
 
         // Hit rate limit (2 allowed, 3rd returns 429)
-        $this->getJson('http://localhost:3111/api/sales', ['X-API-KEY' => $creds['api_key']])->assertStatus(200);
-        $this->getJson('http://localhost:3111/api/sales', ['X-API-KEY' => $creds['api_key']])->assertStatus(200);
-        $this->getJson('http://localhost:3111/api/sales', ['X-API-KEY' => $creds['api_key']])
+        $this->getJson('http://localhost:3111/api/sales', ['X-API-KEY' => $guestCreds['api_key']])->assertStatus(200);
+        $this->getJson('http://localhost:3111/api/sales', ['X-API-KEY' => $guestCreds['api_key']])->assertStatus(200);
+        $this->getJson('http://localhost:3111/api/sales', ['X-API-KEY' => $guestCreds['api_key']])
             ->assertStatus(429)
             ->assertHeader('X-RateLimit-Remaining', '0')
             ->assertHeader('Retry-After');
 
         // Cross-auth restrictions: API key cannot hit JWT routes; JWT cannot hit GET routes without API key
-        $this->postJson('http://localhost:3111/api/sales/store', [], ['X-API-KEY' => $creds['api_key']])
+        $this->postJson('http://localhost:3111/api/sales/store', [], ['X-API-KEY' => $guestCreds['api_key']])
             ->assertStatus(401);
-        $this->getJson('http://localhost:3111/api/sales', ['Authorization' => 'Bearer ' . $creds['jwt_token']])
+        $this->getJson('http://localhost:3111/api/sales', ['Authorization' => 'Bearer ' . $kasirCreds['jwt_token']])
             ->assertStatus(401);
 
         // After 61 seconds, rate limit window resets
         $this->travel(61)->seconds();
-        $this->getJson('http://localhost:3111/api/sales', ['X-API-KEY' => $creds['api_key']])->assertStatus(200);
+        $this->getJson('http://localhost:3111/api/sales', ['X-API-KEY' => $guestCreds['api_key']])->assertStatus(200);
 
         // After 61 minutes (> 1 hour), both API Key and JWT expire and is_active becomes false (0)
         $this->travel(61)->minutes();
-        $this->getJson('http://localhost:3111/api/sales', ['X-API-KEY' => $creds['api_key']])->assertStatus(401);
+        $this->getJson('http://localhost:3111/api/sales', ['X-API-KEY' => $guestCreds['api_key']])->assertStatus(401);
         $this->postJson('http://localhost:3111/api/sales/statistics', [], [
-            'Authorization' => 'Bearer ' . $creds['jwt_token'],
+            'Authorization' => 'Bearer ' . $kasirCreds['jwt_token'],
         ])->assertStatus(401);
 
         $this->assertDatabaseHas('api_credentials', [
-            'token_hash' => hash('sha256', $creds['api_key']),
+            'token_hash' => hash('sha256', $guestCreds['api_key']),
             'is_active' => false,
         ]);
         $this->assertDatabaseHas('api_credentials', [
-            'token_hash' => hash('sha256', $creds['jwt_token']),
+            'token_hash' => hash('sha256', $kasirCreds['jwt_token']),
             'is_active' => false,
         ]);
     }

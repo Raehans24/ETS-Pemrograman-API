@@ -73,6 +73,8 @@ class JwtMiddleware
 
             $request->setUserResolver(fn () => $user);
             $request->attributes->set('auth_role', $roleName);
+            $request->attributes->set('jwt_user', $user);
+            $request->attributes->set('jwt_credential', $credential);
             $request->merge(['jwt_payload' => $payload]);
         } catch (ExpiredException $e) {
             ApiCredential::where('token_hash', $tokenHash)

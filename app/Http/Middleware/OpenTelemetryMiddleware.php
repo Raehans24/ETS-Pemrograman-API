@@ -16,15 +16,16 @@ class OpenTelemetryMiddleware
         }
 
         $context = TelemetryService::startTrace($request);
-        $exception = null;
+        $request->attributes->set('otel_trace_id', $context['trace_id']);
+        $request->attributes->set('otel_span_id', $context['span_id']);
+        $request->attributes->set('otel_start_ns', $context['start_ns']);
+        $request->attributes->set('otel_span', $context['span']);
 
         try {
             $response = $next($request);
             $statusCode = $response->getStatusCode();
         } catch (\Throwable $e) {
-            $exception = $e;
-            $statusCode = 500;
-            TelemetryService::finishTrace($context, $request, $statusCode, $exception);
+            TelemetryService::finishTrace($context, $request, 500, $e);
             throw $e;
         }
 

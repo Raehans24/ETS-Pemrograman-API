@@ -108,9 +108,9 @@ class WebDashboardController extends Controller
     public function generateWebCredentials(Request $request)
     {
         $user = Auth::user()->load('role');
-        $credentials = CredentialService::issueForUser($user);
+        $credentials = CredentialService::issueJwtForUser($user);
 
-        AuditLogger::log($request, 'web_generate_credentials', ['email' => $user->email], $user, $user->roleName());
+        AuditLogger::log($request, 'web_generate_jwt', ['email' => $user->email], $user, $user->roleName());
 
         return back()->with('generated_credentials', $credentials);
     }

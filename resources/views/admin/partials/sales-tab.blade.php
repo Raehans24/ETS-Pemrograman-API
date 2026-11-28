@@ -16,7 +16,12 @@
                     <td class="px-5 py-3">${{ number_format((float) $sale->price, 2) }}</td>
                     <td class="px-5 py-3">{{ $sale->country }}</td>
                     <td class="px-5 py-3 flex gap-1.5">
-                        <x-ui.button size="sm" variant="primary" onclick='openEditModal(@json($sale))'>Edit</x-ui.button>
+                        <x-ui.button
+                            size="sm"
+                            variant="primary"
+                            data-sale="{{ json_encode(['id' => $sale->id, 'description' => $sale->description, 'quantity' => $sale->quantity, 'price' => $sale->price, 'country' => $sale->country]) }}"
+                            onclick="openEditModal(JSON.parse(this.dataset.sale))"
+                        >Edit</x-ui.button>
                         <form method="POST" action="{{ route('admin.sales.destroy', $sale->id) }}">
                             @csrf
                             @method('DELETE')

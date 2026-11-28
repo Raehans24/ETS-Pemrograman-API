@@ -7,11 +7,11 @@
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
             <h1 class="text-2xl font-bold text-slate-900">Dashboard Admin</h1>
-            <p class="text-sm text-slate-600">Kelola transaksi, akun kasir, API Key/JWT aktif, dan audit log.</p>
+            <p class="text-sm text-slate-600">Kelola transaksi, akun kasir, kredensial aktif, audit log, dan monitoring API.</p>
         </div>
         <form method="POST" action="{{ route('kasir.credentials') }}">
             @csrf
-            <x-ui.button type="submit">Generate API Key &amp; JWT Baru</x-ui.button>
+            <x-ui.button type="submit">Generate Bearer Token Baru</x-ui.button>
         </form>
     </div>
 

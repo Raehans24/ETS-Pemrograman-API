@@ -8,8 +8,12 @@ use Illuminate\Support\Facades\Route;
 
 Route::name('api.')->middleware(['otel', 'port.3111'])->group(function () {
     Route::prefix('sales')->group(function () {
-        // Basic Auth (kasir / admin) untuk generate API Key & JWT Token
-        Route::post('/auth/token', [AuthController::class, 'generateCredentials'])->name('auth.token');
+        // Basic Auth (kasir / admin) untuk login & generate JWT Bearer Token
+        Route::post('/auth/login', [AuthController::class, 'login'])->name('auth.login');
+        // Logout Bearer Token (kasir hanya miliknya, admin bebas)
+        Route::post('/auth/logout', [AuthController::class, 'logout'])
+            ->middleware(['jwt.auth', 'role:kasir,admin', 'activity.log'])
+            ->name('auth.logout');
         // Guest generate API Key sendiri (rate limited)
         Route::post('/auth/guest-key', [AuthController::class, 'generateGuestApiKey'])
             ->middleware('throttle:10,1')

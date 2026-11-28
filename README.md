@@ -8,9 +8,9 @@ REST API dan Web Dashboard berbasis **Laravel 13** & **PHP 8.3** untuk manajemen
 
 1. **Pembatasan Port API (`3111`)**: Seluruh endpoint `/api/*` dilindungi oleh `PortRestrictionMiddleware` (`port.3111`).
 2. **Role-Based Access Control (RBAC)**:
-   - **`guest`**: Mengakses endpoint `GET` dengan header `X-API-KEY` (dapat men-generate API Key sendiri di Portal Guest atau `/api/sales/auth/guest-key`), dibatasi *rate limit* per API Key.
-   - **`kasir`**: Login via **HTTP Basic Auth** untuk generate kredensial, lalu menggunakan **JWT Bearer** untuk `search`, `store`, dan `statistics`.
-   - **`admin`**: Akses penuh CRUD transaksi (`update`, `delete`), membuat & mengelola akun `kasir`, me-revoke kredensial, melihat `activity_logs`, dan memantau dashboard monitoring. *(Akun admin hanya dibuat langsung dari backend.)*
+   - **`guest`**: Satu-satunya role yang menggunakan **API Key** (`X-API-KEY`) untuk mengakses endpoint `GET` (dapat men-generate API Key sendiri di Portal Guest atau `/api/sales/auth/guest-key`), dibatasi *rate limit* per API Key.
+   - **`kasir`**: Login via **HTTP Basic Auth** (`/api/sales/auth/login`) untuk mendapatkan **JWT Bearer Token** (tanpa API Key), lalu menggunakan **Bearer JWT** untuk `search`, `store`, `statistics`, dan `logout` token miliknya sendiri.
+   - **`admin`**: Login via **HTTP Basic Auth** untuk mendapatkan **JWT Bearer Token** (tanpa API Key). Akses penuh CRUD transaksi (`update`, `delete`), membuat & mengelola akun `kasir`, me-revoke kredensial siapa saja, `logout` token siapa saja, melihat `activity_logs` (terintegrasi OpenTelemetry), dan memantau dashboard monitoring. *(Akun admin hanya dibuat langsung dari backend.)*
 3. **Stateful Credentials (`api_credentials`)**:
    - Semua API Key dan JWT Token tercatat di tabel `api_credentials` dengan masa berlaku **1 jam (`3600` detik)**, pelacakan *rate limit* per key, serta penonaktifan otomatis (`is_active = 0`) saat kadaluarsa.
 4. **Selective Database Encryption**:
@@ -51,8 +51,9 @@ php artisan serve --port=3111
 
 | Method | Endpoint | Auth / Role | Keterangan |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/sales/auth/guest-key` | Publik (Throttle) | Guest generate API Key (1 jam) |
-| `POST` | `/api/sales/auth/token` | Basic Auth (`kasir`/`admin`) | Generate API Key + JWT Token |
+| `POST` | `/api/sales/auth/guest-key` | Publik (Throttle) | Guest generate API Key (khusus Guest, 1 jam) |
+| `POST` | `/api/sales/auth/login` | Basic Auth (`kasir`/`admin`) | Login & dapatkan Bearer JWT Token (1 jam) |
+| `POST` | `/api/sales/auth/logout` | Bearer JWT (`kasir`/`admin`) | Logout / cabut Bearer Token (kasir: milik sendiri, admin: bebas) |
 | `GET` | `/api/sales` & `/api/sales/{id}` | `X-API-KEY` (`guest`) | List & detail transaksi (rate limited) |
 | `POST` | `/api/sales/search` | Bearer JWT (`kasir`/`admin`) | Pencarian transaksi |
 | `POST` | `/api/sales/store` | Bearer JWT (`kasir`/`admin`) | Tambah transaksi baru |

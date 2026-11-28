@@ -43,8 +43,9 @@ Sistem monitoring ini dibangun mengikuti standar **OpenTelemetry** dan berfokus 
    php artisan serve --port=3111
    ```
 2. **Siapkan Kredensial**:
-   - Untuk uji endpoint `GET` (`guest`), generate API Key melalui Portal (`http://127.0.0.1:3111`) atau `POST http://127.0.0.1:3111/api/sales/auth/guest-key`.
-   - Untuk uji endpoint `POST` (`kasir`), generate JWT Token menggunakan Basic Auth `kasir@supermarket.test` / `password123` di `POST http://127.0.0.1:3111/api/sales/auth/token`.
+   - Untuk uji endpoint `GET` (`guest`), generate **API Key** melalui Portal (`http://127.0.0.1:3111`) atau `POST http://127.0.0.1:3111/api/sales/auth/guest-key`. *(API Key khusus untuk Guest saja.)*
+   - Untuk uji endpoint `POST` (`kasir` / `admin`), login menggunakan Basic Auth `kasir@supermarket.test` / `password123` di `POST http://127.0.0.1:3111/api/sales/auth/login` untuk mendapatkan **Bearer JWT Token** (tanpa API Key).
+   - Untuk mencabut Bearer Token via Postman, gunakan `POST http://127.0.0.1:3111/api/sales/auth/logout` dengan header `Authorization: Bearer <token>` (kasir hanya bisa mencabut tokennya sendiri; admin bisa menyertakan body `{"credential_id": ...}` atau `{"user_id": ...}` untuk mencabut token user lain).
 3. **Sesuaikan Rate Limit (Opsional saat Stress Test)**:
    - Default rate limit per API Key adalah `60` request/menit. Jika ingin menguji beban ratusan request tanpa terkena `429 Too Many Requests`, naikkan sementara di `.env`:
      ```env

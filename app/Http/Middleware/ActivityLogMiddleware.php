@@ -19,7 +19,7 @@ class ActivityLogMiddleware
         AuditLogger::log($request, $action, [
             'status_code' => $response->getStatusCode(),
             'input' => $sanitizedInput,
-        ]);
+        ], null, null, $response->getStatusCode());
 
         return $response;
     }

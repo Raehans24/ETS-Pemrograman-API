@@ -1,4 +1,4 @@
-<div id="editModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 flex items-center justify-center p-4">
+<div id="editModal" onclick="if (event.target === this) closeEditModal()" class="fixed inset-0 z-50 hidden bg-slate-900/50 flex items-center justify-center p-4">
     <div class="bg-white rounded-xl border border-slate-200 max-w-md w-full p-6 shadow-xl">
         <h3 class="text-lg font-bold text-slate-900 mb-4">Edit Transaksi <span id="editSaleLabel"></span></h3>
         <form id="editSaleForm" method="POST" class="space-y-3">
