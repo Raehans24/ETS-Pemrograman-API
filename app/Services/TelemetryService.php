@@ -62,7 +62,8 @@ class TelemetryService
         array $context,
         Request $request,
         int $statusCode,
-        ?\Throwable $exception = null
+        ?\Throwable $exception = null,
+        ?string $errorMessage = null
     ): void {
         $remaining = (int) Cache::decrement(self::IN_FLIGHT_KEY);
         if ($remaining < 0) {
@@ -74,6 +75,13 @@ class TelemetryService
         $isError = $statusCode >= 400 || $exception !== null;
         $endpoint = '/' . ltrim($request->path(), '/');
         $role = $request->attributes->get('auth_role') ?? $request->user()?->roleName();
+        $errorType = $exception ? class_basename($exception) : ($isError ? "HTTP_{$statusCode}" : null);
+
+        $resolvedMessage = null;
+        if ($isError) {
+            $rawMsg = $errorMessage ?: ($exception ? trim($exception->getMessage()) : '');
+            $resolvedMessage = $rawMsg !== '' ? mb_substr($rawMsg, 0, 1000) : "HTTP {$statusCode}";
+        }
 
         if ($context['span'] !== null) {
             try {
@@ -87,7 +95,9 @@ class TelemetryService
                 $span->setAttribute('http.server.concurrent_requests', $context['concurrent']);
 
                 if ($isError) {
-                    $span->setStatus(\OpenTelemetry\API\Trace\StatusCode::STATUS_ERROR);
+                    $span->setAttribute('error.type', (string) $errorType);
+                    $span->setAttribute('error.message', (string) $resolvedMessage);
+                    $span->setStatus(\OpenTelemetry\API\Trace\StatusCode::STATUS_ERROR, (string) $resolvedMessage);
                     if ($exception !== null) {
                         $span->recordException($exception);
                     }
@@ -110,7 +120,8 @@ class TelemetryService
                     'status_code' => $statusCode,
                     'latency_ms' => $latencyMs,
                     'is_error' => $isError,
-                    'error_type' => $exception ? class_basename($exception) : ($isError ? "HTTP_{$statusCode}" : null),
+                    'error_type' => $errorType,
+                    'error_message' => $resolvedMessage,
                     'memory_mb' => $memoryMb,
                     'db_queries' => $context['db_stats']->count,
                     'db_time_ms' => round($context['db_stats']->time_ms, 2),

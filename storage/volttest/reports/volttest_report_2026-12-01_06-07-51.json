@@ -1,0 +1,31 @@
+{
+    "timestamp": "2026-12-01 06:07:51",
+    "metadata": {
+        "generator": "VoltTest Windows Fallback Engine (curl_multi)",
+        "scenario_name": "POST Sales Search",
+        "virtual_users": 5,
+        "duration_requested": "5s"
+    },
+    "summary": {
+        "duration": "5.09s",
+        "total_requests": 35,
+        "success_rate": 100,
+        "requests_per_second": 6.88,
+        "success_requests": 35,
+        "failed_requests": 0
+    },
+    "response_times": {
+        "min": "540.05ms",
+        "max": "956.81ms",
+        "avg": "655.36ms",
+        "median": "629.81ms",
+        "p95": "942.71ms",
+        "p99": "956.81ms"
+    },
+    "metrics": {
+        "status_codes": {
+            "200": 35
+        },
+        "errors": []
+    }
+}

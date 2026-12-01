@@ -56,8 +56,64 @@ class TelemetryMonitoringTest extends TestCase
         $errorLog = TelemetryLog::where('is_error', true)->first();
         $this->assertNotNull($errorLog);
         $this->assertSame(401, $errorLog->status_code);
+        $this->assertNotEmpty($errorLog->error_message);
         $this->assertGreaterThan(0, $errorLog->memory_mb);
         $this->assertGreaterThanOrEqual(1, $errorLog->concurrent_requests);
+    }
+
+    public function test_global_error_handler_returns_json_and_records_404_405_422_in_telemetry(): void
+    {
+        // 404 route tidak ditemukan
+        $notFound = $this->getJson('/api/sales/endpoint-tidak-ada');
+        $notFound->assertStatus(404)
+            ->assertHeader('X-Trace-Id')
+            ->assertJsonPath('status', 'error')
+            ->assertJsonPath('status_code', 404)
+            ->assertJsonPath('error_type', 'NotFoundHttpException');
+
+        // 405 method not allowed
+        $methodNotAllowed = $this->putJson('/api/sales/auth/guest-key');
+        $methodNotAllowed->assertStatus(405)
+            ->assertHeader('X-Trace-Id')
+            ->assertJsonPath('status', 'error')
+            ->assertJsonPath('status_code', 405)
+            ->assertJsonPath('error_type', 'MethodNotAllowedHttpException');
+
+        // 422 validation error (login sebagai kasir lalu kirim payload kosong ke /api/sales/store)
+        $kasirAuth = $this->postJson('/api/sales/auth/login', [], [
+            'Authorization' => 'Basic ' . base64_encode($this->kasir->email . ':password123'),
+        ])->json('credentials');
+
+        $validationError = $this->postJson('/api/sales/store', [], [
+            'Authorization' => 'Bearer ' . $kasirAuth['jwt_token'],
+        ]);
+        $validationError->assertStatus(422)
+            ->assertHeader('X-Trace-Id')
+            ->assertJsonPath('status', 'error')
+            ->assertJsonPath('status_code', 422)
+            ->assertJsonPath('error_type', 'ValidationException')
+            ->assertJsonStructure(['errors']);
+
+        $this->assertDatabaseHas('telemetry_logs', [
+            'endpoint' => '/api/sales/endpoint-tidak-ada',
+            'status_code' => 404,
+            'is_error' => true,
+            'error_type' => 'NotFoundHttpException',
+        ]);
+
+        $this->assertDatabaseHas('telemetry_logs', [
+            'endpoint' => '/api/sales/auth/guest-key',
+            'status_code' => 405,
+            'is_error' => true,
+            'error_type' => 'MethodNotAllowedHttpException',
+        ]);
+
+        $this->assertDatabaseHas('telemetry_logs', [
+            'endpoint' => '/api/sales/store',
+            'status_code' => 422,
+            'is_error' => true,
+            'error_type' => 'ValidationException',
+        ]);
     }
 
     public function test_only_admin_can_access_telemetry_summary_traces_and_clear(): void

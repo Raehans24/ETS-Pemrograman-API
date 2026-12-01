@@ -1,5 +1,6 @@
 <?php
 
+use App\Exceptions\ApiExceptionHandler;
 use App\Http\Middleware\ActivityLogMiddleware;
 use App\Http\Middleware\ApiKeyMiddleware;
 use App\Http\Middleware\JwtMiddleware;
@@ -18,6 +19,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->append(OpenTelemetryMiddleware::class);
+
         $middleware->alias([
             'otel' => OpenTelemetryMiddleware::class,
             'api.key' => ApiKeyMiddleware::class,
@@ -27,7 +30,5 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->shouldRenderJsonWhen(
-            fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
-        );
+        ApiExceptionHandler::register($exceptions);
     })->create();

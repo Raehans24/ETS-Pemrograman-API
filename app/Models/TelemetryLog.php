@@ -17,6 +17,7 @@ class TelemetryLog extends Model
         'latency_ms',
         'is_error',
         'error_type',
+        'error_message',
         'memory_mb',
         'db_queries',
         'db_time_ms',

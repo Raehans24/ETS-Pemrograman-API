@@ -11,7 +11,7 @@ class OpenTelemetryMiddleware
 {
     public function handle(Request $request, Closure $next): Response
     {
-        if (!config('opentelemetry.enabled', true)) {
+        if (!config('opentelemetry.enabled', true) || $request->is('admin/telemetry/clear', 'api/admin/telemetry/clear')) {
             return $next($request);
         }
 
@@ -25,9 +25,16 @@ class OpenTelemetryMiddleware
             $response = $next($request);
             $statusCode = $response->getStatusCode();
         } catch (\Throwable $e) {
-            TelemetryService::finishTrace($context, $request, 500, $e);
+            TelemetryService::finishTrace($context, $request, 500, $e, $e->getMessage());
             $request->attributes->set('otel_recorded', true);
             throw $e;
+        }
+
+        if ($statusCode >= 400 && !$request->attributes->has('otel_error_message')) {
+            $decoded = json_decode((string) $response->getContent(), true);
+            if (is_array($decoded) && !empty($decoded['message']) && is_string($decoded['message'])) {
+                $request->attributes->set('otel_error_message', $decoded['message']);
+            }
         }
 
         $request->attributes->set('otel_context', $context);
@@ -39,7 +46,11 @@ class OpenTelemetryMiddleware
 
     public function terminate(Request $request, Response $response): void
     {
-        if (!config('opentelemetry.enabled', true) || $request->attributes->get('otel_recorded')) {
+        if (
+            !config('opentelemetry.enabled', true)
+            || $request->is('admin/telemetry/clear', 'api/admin/telemetry/clear')
+            || $request->attributes->get('otel_recorded')
+        ) {
             return;
         }
 
@@ -49,6 +60,15 @@ class OpenTelemetryMiddleware
         }
 
         $statusCode = (int) $request->attributes->get('otel_status_code', $response->getStatusCode());
-        TelemetryService::finishTrace($context, $request, $statusCode);
+        $exception = $request->attributes->get('otel_exception');
+        $errorMessage = $request->attributes->get('otel_error_message');
+
+        TelemetryService::finishTrace(
+            $context,
+            $request,
+            $statusCode,
+            $exception instanceof \Throwable ? $exception : null,
+            is_string($errorMessage) ? $errorMessage : null
+        );
     }
 }

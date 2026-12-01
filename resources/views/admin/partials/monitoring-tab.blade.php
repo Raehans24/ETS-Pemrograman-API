@@ -51,6 +51,11 @@
                     <td class="px-5 py-3 font-mono">{{ $trace->method }} {{ $trace->endpoint }}</td>
                     <td class="px-5 py-3">
                         <x-ui.badge :color="$trace->is_error ? 'rose' : 'emerald'">{{ $trace->status_code }}</x-ui.badge>
+                        @if($trace->is_error && ($trace->error_type || $trace->error_message))
+                            <div class="text-[11px] text-rose-600 mt-0.5 max-w-[220px] truncate" title="{{ $trace->error_message }}">
+                                {{ $trace->error_type }}@if($trace->error_message): {{ $trace->error_message }}@endif
+                            </div>
+                        @endif
                     </td>
                     <td class="px-5 py-3 font-medium">{{ $trace->latency_ms }} ms</td>
                     <td class="px-5 py-3">{{ $trace->memory_mb }} MB</td>

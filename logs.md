@@ -176,3 +176,11 @@ File ini mencatat seluruh perubahan yang dilakukan oleh AI pada repository **sup
 - **Modified** `app/Http/Middleware/ApiKeyMiddleware.php` & `app/Http/Middleware/JwtMiddleware.php` — Mengurangi write I/O dengan men-throttle pembaruan `last_used_at` maksimal 1 menit sekali.
 - **Modified** `app/Http/Middleware/OpenTelemetryMiddleware.php` — Memindahkan pencatatan `TelemetryLog` ke method `terminate()` (Terminable Middleware).
 - **Modified** `.env` (`CACHE_STORE=file`) & `VOLTEST_MONITORING_GUIDE.md` — Menghilangkan overhead query cache database di setiap request dan menambahkan panduan benchmarking.
+
+
+## 2026-12-01 — Global Error Handler & Pencatatan Error ke OpenTelemetry
+- **Created** `database/migrations/2026_11_28_000010_add_error_message_to_telemetry_logs_table.php` — Menambahkan kolom `error_message` pada tabel `telemetry_logs`.
+- **Created** `app/Exceptions/ApiExceptionHandler.php` — Error handler terpusat untuk seluruh exception (`401`, `403`, `404` route/model, `405`, `422`, `429`, `500`, `QueryException`, dan `HttpExceptionInterface`) dengan format JSON seragam (`status`, `status_code`, `error_type`, `message`, `trace_id`).
+- **Modified** `bootstrap/app.php`, `routes/api.php`, `routes/web.php` — Memasang `OpenTelemetryMiddleware` sebagai global middleware agar error `404`/`405` di luar route terdaftar juga tercatat, serta mendaftarkan `ApiExceptionHandler`.
+- **Modified** `app/Models/TelemetryLog.php`, `app/Services/TelemetryService.php`, `app/Http/Middleware/OpenTelemetryMiddleware.php` — Menyimpan `error_type` dan `error_message` ke `telemetry_logs` dan OTel Span.
+- **Modified** `resources/views/admin/partials/monitoring-tab.blade.php` & `tests/Feature/TelemetryMonitoringTest.php` — Menampilkan pesan error di tabel Monitoring dan menambahkan pengujian `404`, `405`, dan `422`.

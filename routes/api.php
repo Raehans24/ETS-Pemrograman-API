@@ -7,7 +7,7 @@ use App\Http\Controllers\SupermarketSaleController;
 use App\Http\Controllers\TelemetryController;
 use Illuminate\Support\Facades\Route;
 
-Route::name('api.')->middleware(['otel'])->group(function () {
+Route::name('api.')->group(function () {
     Route::prefix('sales')->group(function () {
         // Basic Auth (kasir / admin) untuk login & generate JWT Bearer Token
         Route::post('/auth/login', [AuthController::class, 'login'])->name('auth.login');
